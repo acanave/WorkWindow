@@ -183,15 +183,26 @@
               ><label>Work item<select class="wc-planitem" aria-label="Work item to schedule"></select></label
               ><label><span class="wc-datelabel">Date</span><input class="wc-plandate" type="date" required /></label>
               <div class="wc-planpair">
-                <label>Start<input class="wc-planstart" type="time" value="14:30" required /></label
+                <label>Start<input class="wc-planstart" type="time" required /></label
                 ><label
-                  >Duration<select class="wc-duration">
-                    <option value="30">30 min</option>
-                    <option value="60">1 hour</option>
-                    <option value="90">1h 30m</option>
-                    <option value="120">2 hours</option>
-                  </select></label
-                >
+                  >Minutes<input
+                    type="number"
+                    min="1"
+                    max="1440"
+                    value="30"
+                    required
+                    class="wc-duration"
+                    list="ww-lengths" />
+                  <datalist id="ww-lengths">
+                    <option value="15"></option>
+                    <option value="30"></option>
+                    <option value="45"></option>
+                    <option value="60"></option>
+                    <option value="90"></option>
+                    <option value="120"></option>
+                    <option value="180"></option>
+                    <option value="240"></option></datalist
+                ></label>
               </div>
               <div class="wc-windowfields" hidden>
                 <label>Deadline<input class="wc-windowend" type="date" /></label

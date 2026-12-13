@@ -10,7 +10,7 @@ The hosted application uses cloud sync. Browser storage is not a substitute for 
 
 ## Data handled
 
-Workspace content includes sticky notes, task/project titles and notes, reminders, dates, effort estimates, blockers, workflow state, and display preferences. Migrated workspaces retain original legacy records. Supabase handles the sign-in email and authentication session; hosting and authentication providers may retain operational logs under their own policies.
+Workspace content includes sticky notes, task/project titles and notes, reminders, dates, effort estimates, dated time logs, calendar bookings, blockers, and workflow state. View preferences and unfinished Quick Capture drafts stay on the device and can be included in exported backups. Migrated workspaces retain original legacy records. Supabase handles the sign-in email and authentication session; hosting and authentication providers may retain operational logs under their own policies.
 
 If you use the optional Telegram planner, the configured assistant receives a summary of the authorized project. It can include task titles, short descriptions, deadlines, blockers, dependency information, and booked time ranges. Recommendations and draft schedules appear in the Telegram conversation. Drafting a schedule does not create calendar entries in WorkWindow.
 
@@ -24,7 +24,8 @@ No analytics SDK or advertising tracker is included by the application. That doe
 
 - Export backup downloads a JSON copy of the workspace. Keep it private.
 - Local-only users can clear browser storage after preserving any needed work.
-- Cloud data deletion or retention changes currently require the deployment administrator; there is no account-deletion or backup-import interface in this release.
+- You can restore a version 4 backup into an empty local workspace after confirmation. Connected workspaces do not accept backup imports.
+- Cloud data deletion or retention changes require the deployment administrator.
 - In a save conflict, export the device's edits before discarding them and loading the cloud version.
 
 ## Public repository

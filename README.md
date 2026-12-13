@@ -21,6 +21,12 @@ For example, a volunteer schedule is due Friday and takes an hour to draft. Give
 
 Screenshots use fictional example projects and tasks. New workspaces contain no sample tasks or projects.
 
+## Plan across projects
+
+Calendar suggests time across projects and standalone tasks for the next 30 days. It looks for openings from **8 AM to 9 PM** local time every day. You can book any time, including overnight. Select a suggestion to review it, then save to reserve time.
+
+Use **Time worked** in task details to log actual minutes. For a one-hour estimate with 20 minutes logged and 15 minutes booked ahead, 40 minutes remain and 25 minutes still need a booking. See [scheduling and recovery](docs/scheduling-reliability.md) for examples.
+
 ## Optional Telegram assistant
 
 The hosted deployment includes an owner-only OpenClaw assistant for one authorized project. You can use all four WorkWindow views independently of Telegram.
@@ -59,7 +65,7 @@ For an authenticated deployment, follow [Cloud setup](docs/cloud-setup.md). The 
 - Local evaluation uses browser storage. Configured cloud deployments also keep a device cache, including unsynced edits.
 - Cloud saves are serialized and checked against a revision number. A conflicting edit pauses saving instead of overwriting newer work; export the local draft before loading the saved workspace.
 - Other sessions refresh from the cloud periodically and on window focus when no edits are pending.
-- Export backup downloads workspace JSON. Treat exports as private; there is currently no redesigned import/restore interface.
+- **Export backup** downloads a private JSON copy. To restore a version 4 export, drop it onto an empty local dashboard and confirm. Import is disabled in connected workspaces.
 - Upgraded legacy cards retain their original records. Legacy effort points are preserved as context, not converted to hours.
 
 See [Privacy](PRIVACY.md) and [Security](SECURITY.md). Never put passwords, tokens, private exports, or server-side keys in this public repository. Values exposed through `VITE_*` are visible in the browser. Use the Supabase URL and publishable key for client access. Keep assistant credentials server-side.

@@ -60,3 +60,11 @@ describe('conflict-safe saves', () => {
     expect(query.eq).toHaveBeenCalledWith('user_id', 'owner')
   })
 })
+it('excludes device-only capture drafts and navigation from real writes', async () => {
+  const insert = vi.fn(() => ({
+    select: () => ({ maybeSingle: async () => ({ data: { revision: 1 }, error: null }) }),
+  }))
+  const repository = workspaceRepository({ from: () => ({ insert }) }, 'owner')
+  await repository.save({ notes: [{ text: 'Saved note' }], page: 'projects', captureDraft: { text: 'unfinished' } }, 0)
+  expect(insert.mock.calls[0][0].state).toEqual({ notes: [{ text: 'Saved note' }] })
+})

@@ -3595,3 +3595,25 @@
   color: #634400;
   font: 14px/1.6 system-ui;
 }
+
+#ww-day-concept .ww-hour-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: end;
+}
+#ww-day-concept .ww-hour-row .wc-planpair {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+#ww-day-concept .ww-effort {
+  min-width: 0;
+  font-size: 13px;
+}
+#ww-day-concept .ww-effort[open] > * {
+  margin-bottom: 8px;
+}
+@media (max-width: 480px) {
+  #ww-day-concept .ww-hour-row .wc-planpair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
