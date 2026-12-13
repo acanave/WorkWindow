@@ -265,6 +265,10 @@ export function workspacePlan(state, tasks, today, nowMinutes = 0) {
   }
 }
 
+export function projectDeadline(windows, today) {
+  return first(windows.map(due).filter((day) => day >= today)) || windows.map(due).sort().at(-1)
+}
+
 export function projectSummary(
   state,
   project,
@@ -296,7 +300,7 @@ export function projectSummary(
     unblocks: next?.unblocks || 0,
     windows,
     open: open.map((p) => p.task),
-    deadline: first(windows.map(due).filter((day) => day >= today)) || windows.map(due).sort().at(-1),
+    deadline: projectDeadline(windows, today),
     booked: sum(open, 'booked'),
     missing: sum(open, 'missing'),
     remaining: sum(open, 'remaining'),

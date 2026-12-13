@@ -49,3 +49,19 @@ it('round-trips worked minutes, rejecting orphaned and invalid entries', () => {
   ])
     expect(() => load({ ...log, ...patch })).toThrow()
 })
+
+it('keeps inbox origin and review state through export and rejects malformed captures', () => {
+  const capture = { at: '2030-06-03T12:54:01.123456+00:00', via: 'telegram', reviewed: false }
+  const restore = (override) =>
+    parseBackup(
+      JSON.stringify({ ...original, notes: [{ ...original.notes[0], capture: { ...capture, ...override } }] }),
+    )
+  expect(restore().notes[0].capture).toEqual(capture)
+  for (const override of [
+    { via: 'unknown' },
+    { reviewed: 'true' },
+    { at: '2030-02-30T12:54:01Z' },
+    { at: 'yesterday' },
+  ])
+    expect(() => restore(override)).toThrow('Invalid WorkWindow backup')
+})

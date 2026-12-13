@@ -17,6 +17,7 @@ import {
   intervalMinutes,
   bookingSegments,
 } from './planning'
+import { awaitingReview, inboxNotes, reviewCapture, deadlineRows } from './inbox'
 import { effortEditor } from './effortEditor'
 import './day-calendar.js'
 
@@ -121,7 +122,12 @@ export function mountWorkspace(container, initialState, onChange) {
   function save() {
     onChange(structuredClone(state))
   }
+  let undoCapture
   function commit(message) {
+    if (undoCapture) {
+      undoCapture = undefined
+      toast.hidden = true
+    }
     render()
     save()
     if (message) feedback(message)
@@ -255,9 +261,47 @@ export function mountWorkspace(container, initialState, onChange) {
   let drawNotes = function () {
     const host = root.querySelector('.wd-notes')
     host.replaceChildren()
-    const visible = state.showBacklog ? state.notes : state.notes.slice(0, 3)
+    const { visible, count } = inboxNotes(state.notes, state.showBacklog)
+    root.querySelector('.wd-backlog .wd-subtitle').textContent = count
+      ? count + ' from Telegram to review'
+      : 'Capture now. Details can wait.'
     visible.forEach((note) => {
       const article = el('article', 'wd-note')
+      if (awaitingReview(note)) {
+        const at = new Date(note.capture.at)
+        const stamp = Number.isFinite(at.getTime())
+          ? at.toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
+          : ''
+        article.append(el('span', 'wd-note-tag', 'Telegram' + (stamp ? ' · ' + stamp : '')), el('p', '', note.text))
+        const actions = el('div', 'wd-noteactions')
+        for (const [key, label, message] of [
+          ['today', 'Add to today', 'Added to Today, anytime.'],
+          ['task', 'Make task', 'Added to the board backlog.'],
+          ['keep', 'Keep sticky', 'Kept in your sticky inbox.'],
+          ['dismiss', 'Dismiss', 'Removed from your inbox.'],
+        ]) {
+          actions.append(
+            button(
+              label,
+              () => {
+                const revert = reviewCapture(state, note, key, TODAY)
+                if (!revert) return
+                commit(message)
+                undoCapture = revert
+                showNotice(message, () => {
+                  if (undoCapture !== revert) return
+                  revert()
+                  commit('Restored to inbox.')
+                })
+              },
+              key === 'today' ? '' : 'wd-secondary',
+            ),
+          )
+        }
+        article.append(actions)
+        host.append(article)
+        return
+      }
       if (note.type) article.append(el('span', 'wd-note-tag', note.type))
       article.append(el('p', '', note.text))
       if (note.date && !note.reminderAt) {
@@ -2276,7 +2320,7 @@ export function mountWorkspace(container, initialState, onChange) {
   const identityNotes = drawNotes
   drawNotes = function () {
     identityNotes()
-    const notes = state.showBacklog ? state.notes : state.notes.slice(0, 3)
+    const { visible: notes } = inboxNotes(state.notes, state.showBacklog)
     root.querySelectorAll('.wd-note').forEach((card, i) => {
       if (notes[i]?.project) card.prepend(ribbon(notes[i].project))
     })
@@ -2923,6 +2967,32 @@ export function mountWorkspace(container, initialState, onChange) {
   const dayReview = el('section', 'ww-dayreview')
   dayReview.setAttribute('aria-label', 'Today progress')
   root.querySelector('.wd-anytime').before(dayReview)
+  const deadlines = el('section', 'ww-deadlines')
+  deadlines.setAttribute('aria-label', 'Upcoming and overdue deadlines')
+  dayReview.after(deadlines)
+  function drawDeadlines() {
+    const rows = deadlineRows(currentPlan(), state.projects, TODAY, plusDays(TODAY, 6))
+    const expanded = deadlines.querySelector('details')?.open
+    deadlines.replaceChildren()
+    deadlines.hidden = !rows.length
+    if (!rows.length) return false
+    deadlines.append(el('h3', '', 'Deadlines · overdue and next 7 days'))
+    let more
+    rows.forEach(({ task, project, due, title, context }, i) => {
+      if (i === 3) {
+        more = el('details')
+        more.open = !!expanded
+        more.append(el('summary', 'cursor-interaction', 'Show ' + (rows.length - 3) + ' more'))
+        deadlines.append(more)
+      }
+      const row = button('', () => (task ? openCard(task) : openProject(project.title)), 'ww-deadline')
+      const when = due < TODAY ? 'Overdue · ' + dateLabel(due) : 'Due ' + dateLabel(due)
+      row.append(el('span', '', when), el('strong', '', title))
+      if (context) row.append(el('small', '', context))
+      ;(more || deadlines).append(row)
+    })
+    return rows[0].due <= TODAY
+  }
   const reviewDialog = el('dialog', 'wc-range-dialog ww-reviewdialog')
   reviewDialog.setAttribute('aria-label', 'Review today')
   root.append(reviewDialog)
@@ -3057,6 +3127,7 @@ export function mountWorkspace(container, initialState, onChange) {
       )
   }
   function drawDayReview() {
+    const dueNow = drawDeadlines()
     const pending = pendingToday(),
       done = doneTodayItems()
     if (pending.length && state.wrappedDay === TODAY) state.wrappedDay = null
@@ -3068,9 +3139,11 @@ export function mountWorkspace(container, initialState, onChange) {
         '',
         pending.length
           ? 'Today’s progress'
-          : state.wrappedDay === TODAY
-            ? 'Today is wrapped up'
-            : 'Today’s tasks are clear',
+          : dueNow
+            ? 'Deadlines need attention'
+            : state.wrappedDay === TODAY
+              ? 'Today is wrapped up'
+              : 'Today’s tasks are clear',
       ),
       el('span', '', done.length + ' completed · ' + pending.length + ' left today'),
     )

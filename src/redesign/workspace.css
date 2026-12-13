@@ -906,6 +906,8 @@
 }
 #ww-day-concept .wd-note > p {
   min-height: 35px;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
 }
 #ww-day-concept .wd-notefooter {
   margin-top: 10px;
@@ -3616,4 +3618,44 @@
   #ww-day-concept .ww-hour-row .wc-planpair {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+
+#ww-day-concept .ww-deadlines {
+  margin-bottom: 18px;
+  font-size: 13px;
+}
+#ww-day-concept .ww-deadlines h3 {
+  margin: 0 0 6px;
+  font-size: 14px;
+}
+#ww-day-concept .ww-deadlines summary {
+  padding: 8px 0;
+  color: var(--wd-blue);
+}
+#ww-day-concept .ww-deadline {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 4px 10px;
+  padding: 10px 0;
+  width: 100%;
+  text-align: left;
+  background: transparent;
+  border-top: 1px solid var(--wd-line);
+  color: var(--wd-text);
+  overflow-wrap: anywhere;
+}
+#ww-day-concept .ww-deadline strong {
+  grid-row: 1;
+  grid-column: 1;
+}
+#ww-day-concept .ww-deadline span,
+#ww-day-concept .ww-deadline small {
+  font-size: 12px;
+  color: var(--wd-muted);
+}
+#ww-day-concept .ww-deadline small {
+  grid-column: 1 / -1;
+}
+#ww-day-concept .ww-deadline:hover strong {
+  text-decoration: underline;
 }

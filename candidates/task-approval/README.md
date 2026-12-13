@@ -4,6 +4,10 @@ The November 24 hosted release supports owner-reviewed task proposals for one au
 
 The owner verified task creation through Telegram and the hosted review screen. Update and retry behavior are covered by the [isolated approval checks](https://github.com/acanave/WorkWindow/actions/runs/44871924488).
 
+## Optional inbox capture
+
+[Inbox capture](INBOX.md) describes an inactive, separately authorized path for plain stickies. The existing broker token cannot use it.
+
 ## Optional read-only planner
 
 `project-review.sql` adds a separate project summary to an installation that already has `schema.sql`. The broker sends the grant token in the body of a POST request to `/rest/v1/rpc/workwindow_project_review`. Keep `ww_approval` outside the Data API’s exposed schemas. The public function runs with the caller’s privileges.
