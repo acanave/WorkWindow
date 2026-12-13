@@ -21,7 +21,14 @@ class WorkWindowDay extends HTMLElement {
   }
   draw() {
     const shadow = this.shadowRoot
-    const previousScroll = shadow.querySelector('.scroll')?.scrollTop ?? 480
+    const date = this.getAttribute('date')
+    const firstStart = this.items.length ? Math.min(...this.items.map((e) => minutes(e.start))) : null
+    const changed = this.lastDate !== date || this.firstStart !== firstStart
+    this.lastDate = date
+    this.firstStart = firstStart
+    const now = new Date()
+    const initial = Math.max(0, (firstStart ?? now.getHours() * 60 + now.getMinutes()) - 60)
+    const previousScroll = changed ? initial : (shadow.querySelector('.scroll')?.scrollTop ?? initial)
     shadow.replaceChildren()
     const style = document.createElement('style')
     style.textContent = `:host{display:block;color:var(--wd-text);font:inherit} .day{border-radius:10px;background:var(--wd-panel);padding:14px}.date{font-size:15px;margin-bottom:12px}.scroll{max-height:520px;overflow:auto}.axis{position:relative;height:1440px}.hour{position:absolute;left:0;right:0;border-top:1px solid var(--wd-line);margin-left:64px}.hour span{position:absolute;left:-64px;top:-8px;font-size:12px;color:var(--wd-muted)}.event{position:absolute;left:70px;right:6px;border:0;border-radius:7px;background:var(--wd-soft);color:var(--wd-text);padding:8px 10px;text-align:left;overflow:hidden;font:inherit;font-size:14px;cursor:pointer;min-height:24px}.event strong{display:block}.event small{display:block;font-size:12px}.event:focus-visible{outline:2px solid var(--wd-blue);z-index:5}.empty{position:absolute;top:550px;left:70px;color:var(--wd-muted);font-size:14px}`
@@ -73,6 +80,7 @@ class WorkWindowDay extends HTMLElement {
     if (!this.items.length) {
       const empty = document.createElement('p')
       empty.className = 'empty'
+      empty.style.top = Math.min(1380, initial + 60) + 'px'
       empty.textContent = 'No time blocks yet'
       axis.append(empty)
     }

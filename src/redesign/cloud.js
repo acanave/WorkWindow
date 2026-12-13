@@ -1,4 +1,4 @@
-import { migrateWorkspace } from './model'
+import { migrateWorkspace, workspaceContent } from './model'
 
 export class ConflictError extends Error {
   constructor() {
@@ -20,7 +20,7 @@ export function workspaceRepository(client, userId) {
       return { state: migrateWorkspace(legacy.data?.state), revision: 0 }
     },
     async save(state, revision) {
-      const payload = { user_id: userId, state, revision: revision + 1 }
+      const payload = { user_id: userId, state: workspaceContent(state), revision: revision + 1 }
       const query =
         revision === 0
           ? client.from(table).insert(payload)

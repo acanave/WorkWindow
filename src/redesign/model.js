@@ -1,3 +1,4 @@
+import { validEffort } from './effort'
 export const FORMAT = 'workwindow-redesigned'
 const lists = ['notes', 'todos', 'done', 'events', 'reminders', 'projects', 'workItems', 'workWindows']
 
@@ -24,6 +25,8 @@ export function migrateWorkspace(raw) {
   if (raw.format === FORMAT && raw.version === 4) {
     if (!lists.every((key) => Array.isArray(raw[key])))
       throw new Error('The saved workspace is incomplete. Your original data has not been changed.')
+    if (raw.effortLog !== undefined && !validEffort(raw.effortLog))
+      throw new Error('Invalid effort log. The original workspace is unchanged.')
     return structuredClone(raw)
   }
   if (![1, 2].includes(raw.version) || !Array.isArray(raw.cards))
@@ -88,10 +91,13 @@ const viewKeys = [
   'boardColumns',
   'projectSelected',
   'appearance',
+  'captureDraft',
 ]
+export function workspaceContent(value) {
+  return Object.fromEntries(Object.entries(value || {}).filter(([key]) => !viewKeys.includes(key)))
+}
 export function sameWorkspaceContent(left, right) {
-  const content = (value) => Object.fromEntries(Object.entries(value || {}).filter(([key]) => !viewKeys.includes(key)))
-  return JSON.stringify(content(left)) === JSON.stringify(content(right))
+  return JSON.stringify(workspaceContent(left)) === JSON.stringify(workspaceContent(right))
 }
 export function withLocalView(state, local) {
   const result = structuredClone(state)

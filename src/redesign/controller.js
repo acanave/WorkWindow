@@ -1,3 +1,23 @@
+import {
+  tasksFor,
+  resizeParts,
+  addBooking,
+  bookingKey,
+  deadlinesFor,
+  projectSummary,
+  blockingReason,
+  normalizedName,
+  projectIdFor,
+  minutes,
+  timeString,
+  workspacePlan,
+  canSuggestOn,
+  planningGaps,
+  planningLabel,
+  intervalMinutes,
+  bookingSegments,
+} from './planning'
+import { effortEditor } from './effortEditor'
 import './day-calendar.js'
 
 export function mountWorkspace(container, initialState, onChange) {
@@ -33,22 +53,28 @@ export function mountWorkspace(container, initialState, onChange) {
   const tomorrowDate = new Date(TODAY + 'T12:00:00')
   tomorrowDate.setDate(tomorrowDate.getDate() + 1)
   let TOMORROW = localDate(tomorrowDate)
-  const _initial = {
-    version: 4,
-    notes: [],
-    todos: [],
-    done: [],
-    events: [],
-    reminders: [],
-    projects: [],
-    workItems: [],
-    taskMeta: {},
-    workWindows: [],
-    selected: null,
-    showBacklog: false,
-  }
   const copy = (o) => JSON.parse(JSON.stringify(o))
-  let state = structuredClone(initialState)
+  const state = structuredClone(initialState)
+  state.taskMeta ||= {}
+  let tasks, byId
+  const summaries = new Map()
+  let shared, asOf
+  function currentPlan() {
+    const now = new Date()
+    const minute = now.getHours() * 60 + now.getMinutes()
+    if (!shared || minute !== asOf) {
+      asOf = minute
+      shared = workspacePlan(state, tasks, TODAY, minute)
+      summaries.clear()
+    }
+    return shared
+  }
+  function refreshIndex() {
+    shared = undefined
+    tasks = tasksFor(state)
+    byId = new Map(tasks.map((t) => [t.id, t]))
+    summaries.clear()
+  }
   state.todos.forEach((t) => {
     if (!t.plannedFor) t.plannedFor = TODAY
   })
@@ -67,14 +93,10 @@ export function mountWorkspace(container, initialState, onChange) {
     b.addEventListener('click', fn)
     return b
   }
-  const uid = () => String(Date.now()) + '-' + Math.random().toString(36).slice(2, 6)
+  const uid = () => crypto.randomUUID?.() ?? Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-')
   const clock = (t) => {
     const [h, m] = t.split(':').map(Number)
     return (h % 12 || 12) + (m ? ':' + String(m).padStart(2, '0') : '') + (h % 24 < 12 ? ' AM' : ' PM')
-  }
-  const minutes = (t) => {
-    const [h, m] = t.split(':').map(Number)
-    return h * 60 + m
   }
   function detectDate(text) {
     if (/\btomorrow\b/i.test(text)) return TOMORROW
@@ -109,10 +131,9 @@ export function mountWorkspace(container, initialState, onChange) {
   calendar.setAttribute('start', '00:00')
   calendar.setAttribute('end', '24:00')
   calendar.setAttribute('interactive', '')
-  calendar.events = state.events
   root.querySelector('.wd-calendarhost').append(calendar)
   calendar.addEventListener('eventselect', (e) => {
-    state.selected = e.detail.event.id
+    state.selected = bookingKey(e.detail.event)
     drawDetail()
     save()
   })
@@ -125,33 +146,56 @@ export function mountWorkspace(container, initialState, onChange) {
     if (inToday(item.id) || isDone(item.id)) return
     const future = state.todos.find((t) => t.id === item.id)
     if (future) future.plannedFor = TODAY
-    else state.todos.push({ ...item, plannedFor: TODAY })
+    else state.todos.push({ ...byId.get(item.id), ...item, plannedFor: TODAY })
     state.notes = state.notes.filter((n) => n.id !== item.id)
     commit('Added to Today, anytime.')
   }
-  let complete = function (item, from) {
+  function recordCompletion(item, from) {
+    const task = tasksFor(state).find((t) => t.id === item.id) || item
+    const bookings = state.events.filter((e) => e.id === task.id)
     for (const source of ['todos', 'events', 'notes', 'workItems'])
-      state[source] = state[source].filter((t) => t.id !== item.id)
-    state.done.push({ ...item, from, completedOn: TODAY })
+      state[source] = state[source].filter((t) => t.id !== task.id)
+    state.done.push({ ...task, from, completedOn: TODAY, ...(bookings.length ? { bookings } : {}) })
+  }
+  let complete = function (item, from) {
+    recordCompletion(item, from)
     commit('Completed.')
   }
-  function planForm(item, host, from) {
+  function reserve(item, segments) {
+    const target = item.source === 'project' ? { ...item, id: uid() } : item
+    const group = uid()
+    segments.forEach((segment, index) => {
+      const length = minutes(segment.end) - minutes(segment.start)
+      addBooking(state, target, {
+        ...segment,
+        bookingId: index ? uid() : group,
+        ...(segments.length > 1 ? { sessionId: group } : {}),
+        detail: durationLabel(length) + ' planned effort.' + (segments.length > 1 ? ' Overnight session.' : ''),
+      })
+    })
+    return group
+  }
+  function planForm(item, host) {
     if (host.querySelector('.wd-planform')) return
     const form = el('form', 'wd-planform')
     const startLabel = el('label', '', 'Start today')
     const start = el('input')
     start.type = 'time'
-    start.value = '14:00'
+    start.value = suggestedTime(item.id, TODAY, 30)
     start.required = true
     start.min = '00:00'
-    start.max = '23:30'
+    start.max = '23:59'
     startLabel.append(start)
-    const durationLabel = el('label', '', 'Duration')
-    const duration = el('select')
-    ;[30, 60, 90, 120].forEach((m) => {
-      const o = el('option', '', m < 60 ? m + ' min' : m / 60 + 'h')
-      o.value = m
-      duration.append(o)
+    const durationLabel = el('label', '', 'Minutes')
+    const duration = el('input')
+    Object.assign(duration, { type: 'number', min: '1', max: '1440', value: '30', required: true })
+    duration.setAttribute('list', 'ww-lengths')
+    let chosen = false
+    start.addEventListener('input', () => {
+      chosen = true
+    })
+    duration.addEventListener('change', () => {
+      if (!chosen) start.value = suggestedTime(item.id, TODAY, Number(duration.value))
     })
     durationLabel.append(duration)
     const submit = el('button', 'cursor-interaction', 'Save time block')
@@ -163,27 +207,14 @@ export function mountWorkspace(container, initialState, onChange) {
     submit.addEventListener('click', (e) => {
       e.preventDefault()
       if (!form.reportValidity()) return
-      const a = minutes(start.value),
-        b = a + Number(duration.value)
-      if (b > 1440) {
-        error.textContent = 'Choose a time block that ends by midnight.'
+      const segments = bookingSegments(TODAY, start.value, Number(duration.value), state.events)
+      if (!segments.length) {
+        error.textContent = 'That overlaps another time block. Check both days for overnight work.'
         return
       }
-      if (activeEvents().some((x) => a < minutes(x.end) && b > minutes(x.start))) {
-        error.textContent = 'That overlaps another time block. Try another time.'
-        return
-      }
-      const end = String(Math.floor(b / 60)).padStart(2, '0') + ':' + String(b % 60).padStart(2, '0')
-      state.events.push({
-        ...item,
-        date: TODAY,
-        start: start.value,
-        end,
-        detail: duration.value + 'm planned effort' + (item.date ? '. Due ' + dateLabel(item.date) + '.' : '.'),
-      })
-      state[from] = state[from].filter((n) => n.id !== item.id)
-      state.selected = item.id
-      commit('Time block added to your day.')
+      const bookingId = reserve(item, segments)
+      state.selected = bookingId
+      commit(segments.length > 1 ? 'Overnight session added across both dates.' : 'Time block added to your day.')
     })
     host.append(form)
   }
@@ -213,6 +244,13 @@ export function mountWorkspace(container, initialState, onChange) {
       commit('Reminder saved for ' + dateLabel(input.value.slice(0, 10)) + ' at ' + clock(input.value.slice(11)) + '.')
     })
     host.append(form)
+  }
+  function duplicateProject(title) {
+    if (!state.projects.some((p) => normalizedName(p.title) === normalizedName(title))) return false
+    const message = 'A project with that name already exists. Choose a different name.'
+    feedback(message)
+    showNotice(message)
+    return true
   }
   let drawNotes = function () {
     const host = root.querySelector('.wd-notes')
@@ -255,6 +293,7 @@ export function mountWorkspace(container, initialState, onChange) {
             button(
               type,
               () => {
+                if (type === 'Project' && duplicateProject(note.text)) return
                 note.type = type
                 if (type === 'Project') {
                   state.projects.push({ id: note.id, title: note.text })
@@ -279,7 +318,7 @@ export function mountWorkspace(container, initialState, onChange) {
           const item = { id: note.id, title: note.text, date: note.date, project: note.project }
           actions.append(
             button('Add to today', () => addToday(item), ''),
-            button('Plan time', () => planForm(item, article, 'notes'), 'wd-secondary'),
+            button('Plan time', () => planForm(item, article), 'wd-secondary'),
           )
         } else if (note.type === 'Reminder') {
           if (note.reminderAt)
@@ -310,6 +349,7 @@ export function mountWorkspace(container, initialState, onChange) {
     host.replaceChildren()
     activeTodos().forEach((item) => {
       const row = el('div', 'wd-todo')
+      row.dataset.taskId = item.id
       const label = el('label'),
         check = el('input')
       check.type = 'checkbox'
@@ -320,7 +360,7 @@ export function mountWorkspace(container, initialState, onChange) {
       label.append(check, text)
       const actions = el('div', 'ww-todoactions')
       actions.append(
-        button('Plan time', () => planForm(item, row, 'todos')),
+        button('Plan time', () => planForm(item, row)),
         button('Defer', () => openDefer(allTasks().find((t) => t.id === item.id) || item)),
       )
       row.append(label, actions)
@@ -343,7 +383,11 @@ export function mountWorkspace(container, initialState, onChange) {
           delete restored.from
           const status = item.status && item.status !== 'Done' ? item.status : 'Ready'
           state.taskMeta[item.id] = { ...state.taskMeta[item.id], status }
-          if (!state[source].some((t) => t.id === item.id)) state[source].push({ ...restored, status })
+          if (restored.bookings?.length) {
+            state.events.push(...restored.bookings)
+            delete restored.bookings
+            state.workItems.push({ ...restored, status })
+          } else if (!state[source].some((t) => t.id === item.id)) state[source].push({ ...restored, status })
           commit('Completion undone.')
         }),
       )
@@ -363,11 +407,11 @@ export function mountWorkspace(container, initialState, onChange) {
       })
   }
   let drawDetail = function () {
-    const item = activeEvents().find((e) => e.id === state.selected) || activeEvents()[0]
+    const item = activeEvents().find((e) => bookingKey(e) === state.selected) || activeEvents()[0]
     const box = root.querySelector('.wd-selection')
     box.hidden = !item
     if (!item) return
-    state.selected = item.id
+    state.selected = bookingKey(item)
     box.querySelector('strong').textContent = item.title
     box.querySelector('span').textContent = clock(item.start) + '–' + clock(item.end) + ' · Time block'
     const parts = (item.detail || '').split('. ')
@@ -376,6 +420,7 @@ export function mountWorkspace(container, initialState, onChange) {
   }
   let drawProjects = function () {}
   function render() {
+    refreshIndex()
     drawNotes()
     drawTodos()
     drawProjects()
@@ -435,15 +480,24 @@ export function mountWorkspace(container, initialState, onChange) {
       project = root.querySelector('.wd-projectpick select').value
     let message = 'Sticky saved to your inbox.'
     if (captureType === 'Project') {
+      if (duplicateProject(text)) return
       state.projects.push({ id, title: text })
       message = 'Project created. Its first step is ready to develop.'
     } else if (captureType === 'Task') {
       const project = root.querySelector('.wd-projectpick select').value
       if (root.querySelector('.wd-todaycheck input').checked) {
-        state.todos.push({ id, title: text, date, project, plannedFor: TODAY })
+        state.todos.push({ id, title: text, date, project, projectId: projectIdFor(state, project), plannedFor: TODAY })
         message = 'Task created in Today, anytime.'
       } else {
-        state.notes.unshift({ id, text, type: 'Task', date, project, when: 'Just created' })
+        state.notes.unshift({
+          id,
+          text,
+          type: 'Task',
+          date,
+          project,
+          projectId: projectIdFor(state, project),
+          when: 'Just created',
+        })
         message = 'Task created in your backlog.'
       }
     } else if (captureType === 'Reminder') {
@@ -469,7 +523,7 @@ export function mountWorkspace(container, initialState, onChange) {
     save()
   })
   root.querySelector('.wd-completeblock').addEventListener('click', () => {
-    const item = state.events.find((e) => e.id === state.selected)
+    const item = state.events.find((e) => bookingKey(e) === state.selected)
     if (item) complete(item, 'events')
   })
   const defaultWindows = []
@@ -492,36 +546,31 @@ export function mountWorkspace(container, initialState, onChange) {
     state.events.filter((e) => (e.date || TODAY) === date).sort((a, b) => a.start.localeCompare(b.start))
   const dayReminders = (date) =>
     state.reminders.filter((r) => r.at.slice(0, 10) === date).sort((a, b) => a.at.localeCompare(b.at))
-  function dayDeadlines(date) {
-    const found = allWindows()
-      .filter((w) => w.due === date && (w.type === 'project' || !isDone(w.itemId)))
-      .map((w) => ({ id: w.id, title: w.title, kind: 'window', date }))
-    allTasks()
-      .filter((t) => t.status !== 'Done' && t.date === date)
-      .forEach((t) => {
-        if (!found.some((x) => x.title === (t.title || t.text)))
-          found.push({ id: t.id, title: t.title || t.text, kind: 'task', date })
-      })
-    return found
-  }
-  let scheduleOptions = function () {
-    const options = []
-    const add = (o) => {
-      if (!options.some((x) => x.key === o.key)) options.push(o)
-    }
-    state.todos.forEach((t) =>
-      add({ key: 'todo:' + t.id, id: t.id, title: t.title, project: t.project, source: 'todos' }),
-    )
-    state.notes
-      .filter((n) => n.type === 'Task')
-      .forEach((n) => add({ key: 'note:' + n.id, id: n.id, title: n.text, project: n.project, source: 'notes' }))
-    state.projects.forEach((p) =>
-      add({ key: 'project:' + p.id, id: p.id, title: p.title, project: p.title, source: 'project' }),
-    )
-    return options
+  const dayDeadlines = (date) => deadlinesFor(allTasks(), allWindows(), date)
+  function scheduleOptions() {
+    return [
+      ...allTasks()
+        .filter((t) => t.status !== 'Done')
+        .map((t) => ({
+          key: ({ todos: 'todo', notes: 'note' }[t.source] || 'work') + ':' + t.id,
+          id: t.id,
+          title: t.title,
+          project: t.project,
+          source: t.source,
+        })),
+      ...state.projects.map((p) => ({
+        key: 'project:' + p.id,
+        id: p.id,
+        title: p.title,
+        project: p.title,
+        source: 'project',
+      })),
+    ]
   }
   function changePage(page) {
     state.page = page
+    summaries.clear()
+    if (page === 'dashboard') drawProjects()
     drawCalendar()
     save()
     root.scrollIntoView({ block: 'start', behavior: 'auto' })
@@ -536,6 +585,8 @@ export function mountWorkspace(container, initialState, onChange) {
   function fillPlanner(key) {
     const select = root.querySelector('.wc-planitem')
     if ([...select.options].some((o) => o.value === key)) select.value = key
+    manualStart = false
+    suggestStart()
     root.querySelector('.wc-planstart').focus()
   }
   let drawCalendar = function () {
@@ -548,6 +599,7 @@ export function mountWorkspace(container, initialState, onChange) {
       b.classList.toggle('wd-active', active)
       b.setAttribute('aria-pressed', String(active))
     })
+    if (!isCalendar) return
     root
       .querySelectorAll('[data-cal-mode]')
       .forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.calMode === cs.mode)))
@@ -609,7 +661,7 @@ export function mountWorkspace(container, initialState, onChange) {
           })),
           ...events.map((e) => ({
             kind: 'event',
-            id: e.id,
+            id: bookingKey(e),
             text: '● ' + clock(e.start) + ' ' + e.title,
             cls: '',
             label: e.title + ', ' + clock(e.start) + '–' + clock(e.end),
@@ -685,20 +737,17 @@ export function mountWorkspace(container, initialState, onChange) {
     if (options.some((o) => o.key === old)) picker.value = old
     root.querySelector('.wc-plandate').value = cs.day
     root.querySelector('.wc-windowend').value = plusDays(cs.day, 2)
-    const occupied = dayEvents(cs.day)
-    let free = 9 * 60
-    while (free + 30 <= 17 * 60 && occupied.some((e) => free < minutes(e.end) && free + 30 > minutes(e.start)))
-      free += 30
-    root.querySelector('.wc-planstart').value =
-      free < 17 * 60
-        ? String(Math.floor(free / 60)).padStart(2, '0') + ':' + String(free % 60).padStart(2, '0')
-        : '09:00'
-    const ready = options.filter((o) => o.source !== 'project')
-    root.querySelector('.wc-readycount').textContent = ready.length + ' unscheduled'
+    manualStart = false
+    suggestStart()
+    const ready = options.filter((o) => {
+      const plan = currentPlan().plans.get(o.id)
+      return plan && !plan.blocked && (plan.estimate ? plan.missing > 0 : !plan.booked)
+    })
+    root.querySelector('.wc-readycount').textContent = ready.length + ' to plan'
     const readyHost = root.querySelector('.wc-readyitems')
     readyHost.replaceChildren()
     ready.slice(0, 4).forEach((o) => readyHost.append(button(o.title + ' →', () => fillPlanner(o.key), '')))
-    if (!ready.length) readyHost.append(el('span', 'wc-empty', 'Your tasks have time on the calendar.'))
+    if (!ready.length) readyHost.append(el('span', 'wc-empty', 'No available tasks need a booking.'))
     if (ready.length > 4)
       readyHost.append(el('span', 'wc-empty', '+' + (ready.length - 4) + ' in the work-item picker'))
   }
@@ -721,12 +770,64 @@ export function mountWorkspace(container, initialState, onChange) {
         durationLabel(total) + ' planned · ' + reminders.length + ' reminder' + (reminders.length === 1 ? '' : 's'),
       ),
     )
+    const plan = currentPlan()
+    const free = cs.day < TODAY ? 0 : intervalMinutes(planningGaps(events, cs.day === TODAY ? asOf : 0))
+    const logged = (state.effortLog || []).filter((e) => e.date === cs.day).reduce((n, e) => n + e.minutes, 0)
+    const proposals = plan.suggestions.filter((s) => s.date === cs.day)
+    const proposed = proposals.reduce((n, s) => n + minutes(s.end) - minutes(s.start), 0)
+    host.append(
+      el(
+        'p',
+        'wc-daystats',
+        (cs.day < TODAY ? '' : durationLabel(free) + ' open within ' + planningLabel + ' · ') +
+          durationLabel(logged) +
+          ' logged',
+      ),
+    )
+    if (proposed) {
+      const details = el('details', 'ww-effort')
+      details.append(
+        el(
+          'summary',
+          'cursor-interaction',
+          durationLabel(proposed) +
+            ' suggested · ' +
+            durationLabel(Math.max(0, free - proposed)) +
+            ' left after suggestions',
+        ),
+      )
+      details.append(
+        el('p', 'wc-plannerhint', 'Choose a suggestion to fill the booking form. Save to reserve the time.'),
+      )
+      for (const s of proposals) {
+        const t = byId.get(s.taskId)
+        const label = clock(s.start) + '–' + clock(s.end) + ' · ' + t.title + (t.project ? ' · ' + t.project : '')
+        details.append(
+          button(
+            label,
+            () => {
+              const item = scheduleOptions().find((o) => o.id === s.taskId)
+              if (!item) return
+              root.querySelector('.wc-plankind').value = 'block'
+              plannerKind()
+              root.querySelector('.wc-plandate').value = s.date
+              root.querySelector('.wc-duration').value = String(minutes(s.end) - minutes(s.start))
+              fillPlanner(item.key)
+              root.querySelector('.wc-planstart').value = s.start
+              root.querySelector('.wc-planner').scrollIntoView({ block: 'nearest' })
+            },
+            'wc-dayentry ww-suggestion',
+          ),
+        )
+      }
+      host.append(details)
+    }
     const rows = [
       ...events.map((e) => ({
-        id: e.id,
+        id: bookingKey(e),
         kind: 'event',
         title: e.title,
-        time: clock(e.start) + '–' + clock(e.end) + (deadlines.some((d) => d.title === e.title) ? ' · Due today' : ''),
+        time: clock(e.start) + '–' + clock(e.end) + (deadlines.some((d) => d.itemId === e.id) ? ' · Due today' : ''),
         sort: e.start,
       })),
       ...reminders.map((r) => ({
@@ -737,7 +838,7 @@ export function mountWorkspace(container, initialState, onChange) {
         sort: r.at.slice(11),
       })),
       ...deadlines
-        .filter((d) => !events.some((e) => e.title === d.title))
+        .filter((d) => !events.some((e) => e.id === d.itemId))
         .map((d) => ({ id: d.id, kind: d.kind, title: d.title, time: '◆ Deadline', sort: '24:00' })),
     ].sort((a, b) => a.sort.localeCompare(b.sort))
     if (cs.selected?.kind === 'window') {
@@ -755,7 +856,7 @@ export function mountWorkspace(container, initialState, onChange) {
       b.append(el('span', '', row.time), el('strong', '', row.title))
       host.append(b)
     })
-    if (!rows.length) host.append(el('p', 'wc-empty', 'No booked work or deadlines. Room to plan.'))
+    if (!rows.length && !proposals.length) host.append(el('p', 'wc-empty', 'No booked work or deadlines.'))
     if (cs.day === TODAY)
       host.append(button('Open today on dashboard →', () => changePage('dashboard'), 'wd-link wc-open-dashboard'))
   }
@@ -789,25 +890,15 @@ export function mountWorkspace(container, initialState, onChange) {
           () => {
             root.querySelector('.wc-plankind').value = 'block'
             plannerKind()
-            const option = scheduleOptions().find((o) => o.id === w.itemId || o.title === w.title)
+            const option = scheduleOptions().find((o) => o.id === w.itemId)
             if (option) fillPlanner(option.key)
-            else {
-              const select = root.querySelector('.wc-planitem')
-              const key = 'window:' + w.id
-              if (![...select.options].some((o) => o.value === key)) {
-                const opt = el('option', '', w.title)
-                opt.value = key
-                select.append(opt)
-              }
-              select.value = key
-              root.querySelector('.wc-planstart').focus()
-            }
+            else root.querySelector('.wc-error').textContent = 'The original work item is unavailable.'
           },
           'wd-link',
         ),
       )
     } else if (selected.kind === 'event') {
-      const event = state.events.find((e) => e.id === selected.id)
+      const event = state.events.find((e) => bookingKey(e) === selected.id)
       if (!event) {
         host.hidden = true
         return
@@ -841,7 +932,7 @@ export function mountWorkspace(container, initialState, onChange) {
         el('p', 'wc-windowdates', fullDate(r.at.slice(0, 10)) + ' · ' + clock(r.at.slice(11))),
       )
     } else {
-      const item = [...state.todos, ...state.notes].find((x) => x.id === selected.id)
+      const item = byId.get(selected.id)
       if (!item) {
         host.hidden = true
         return
@@ -861,17 +952,58 @@ export function mountWorkspace(container, initialState, onChange) {
       )
     }
   }
+  function suggestedTime(id, day, length) {
+    if (!day || day < TODAY || !Number.isInteger(length) || length < 1 || length > 1440) return ''
+    const plan = currentPlan()
+    const taskPlan = plan.plans.get(id)
+    if (!canSuggestOn(taskPlan, day)) return ''
+    const assigned = plan.suggestions.find(
+      (s) => s.date === day && s.taskId === id && minutes(s.end) - minutes(s.start) >= length,
+    )
+    if (assigned) return assigned.start
+    const other = plan.suggestions.filter((s) => s.date === day && s.taskId !== id)
+    const gaps = planningGaps([...dayEvents(day), ...other], day === TODAY ? asOf : 0)
+    const slot = gaps.find(([start, end]) => end - start >= length)
+    return slot ? timeString(slot[0]) : ''
+  }
+  const plannerHint = root.querySelector('.wc-planner .wc-plannerhint')
+  const blockHint = 'Suggestions use ' + planningLabel + ' daily. Book any time, including overnight.'
+  function suggestStart() {
+    const day = root.querySelector('.wc-plandate').value
+    const item = scheduleOptions().find((o) => o.key === root.querySelector('.wc-planitem').value)
+    const length = Number(root.querySelector('.wc-duration').value)
+    const start = suggestedTime(item?.id, day, length)
+    root.querySelector('.wc-planstart').value = start
+    root.querySelector('.wc-error').textContent = ''
+    if (root.querySelector('.wc-plankind').value === 'block') {
+      plannerHint.textContent =
+        start || !item
+          ? blockHint
+          : 'No suggested start within ' + planningLabel + '. Enter any time or choose another date.'
+    }
+  }
+  let manualStart = false
+  root.querySelector('.wc-planstart').addEventListener('input', () => {
+    manualStart = true
+    plannerHint.textContent = blockHint
+    root.querySelector('.wc-error').textContent = ''
+  })
+  for (const input of root.querySelectorAll('.wc-planitem, .wc-duration, .wc-plandate')) {
+    input.addEventListener('change', () => {
+      root.querySelector('.wc-error').textContent = ''
+      if (!manualStart) suggestStart()
+    })
+  }
   function plannerKind() {
     const windowMode = root.querySelector('.wc-plankind').value === 'window'
-    root.querySelector('.wc-planpair').hidden = windowMode
-    root.querySelector('.wc-windowfields').hidden = !windowMode
+    root.querySelector('.wc-planner .wc-planpair').hidden = windowMode
+    root.querySelector('.wc-planner .wc-windowfields').hidden = !windowMode
     root.querySelector('.wc-planstart').required = !windowMode
+    root.querySelector('.wc-duration').disabled = windowMode
     root.querySelector('.wc-windowend').required = windowMode
     root.querySelector('.wc-datelabel').textContent = windowMode ? 'Window starts' : 'Date'
     root.querySelector('.wc-save').textContent = windowMode ? 'Save WorkWindow' : 'Save time block'
-    root.querySelector('.wc-plannerhint').textContent = windowMode
-      ? 'Set the room to work before the deadline.'
-      : 'Book actual time. Today’s blocks also appear on your dashboard.'
+    plannerHint.textContent = windowMode ? 'Set the room to work before the deadline.' : blockHint
     root.querySelector('.wc-error').textContent = ''
   }
   root.querySelectorAll('[data-page]').forEach((b) => b.addEventListener('click', () => changePage(b.dataset.page)))
@@ -910,17 +1042,7 @@ export function mountWorkspace(container, initialState, onChange) {
     if (!form.reportValidity()) return
     const picker = root.querySelector('.wc-planitem'),
       key = picker.value
-    let item = scheduleOptions().find((o) => o.key === key)
-    if (!item && key.startsWith('window:')) {
-      const w = allWindows().find((w) => w.id === key.slice(7))
-      if (w)
-        item = {
-          id: w.itemId,
-          title: w.title,
-          source: w.type === 'project' ? 'project' : 'window',
-          project: w.type === 'project' ? w.title : undefined,
-        }
-    }
+    const item = scheduleOptions().find((o) => o.key === key)
     const error = root.querySelector('.wc-error')
     if (!item) {
       error.textContent = 'Choose a work item first.'
@@ -952,36 +1074,31 @@ export function mountWorkspace(container, initialState, onChange) {
       root.querySelector('.wc-status').textContent = 'WorkWindow saved. Book a time block when you’re ready.'
       return
     }
-    const start = root.querySelector('.wc-planstart').value,
-      a = minutes(start),
-      duration = Number(root.querySelector('.wc-duration').value),
-      b = a + duration
-    if (a < 0 || b > 1440) {
-      error.textContent = 'Choose a time block within this day.'
+    const start = root.querySelector('.wc-planstart').value
+    const duration = Number(root.querySelector('.wc-duration').value)
+    const segments = bookingSegments(date, start, duration, state.events)
+    if (!segments.length) {
+      error.textContent = 'That overlaps booked work. Check both days for overnight work.'
       return
     }
-    if (dayEvents(date).some((e) => a < minutes(e.end) && b > minutes(e.start))) {
-      error.textContent = 'That overlaps booked work. Choose another time.'
-      return
-    }
-    const id = item.source === 'project' || item.source === 'window' ? uid() : item.id
-    const end = String(Math.floor(b / 60)).padStart(2, '0') + ':' + String(b % 60).padStart(2, '0')
-    state.events.push({
-      id,
-      title: item.title,
-      project: item.project,
-      date,
-      start,
-      end,
-      detail: durationLabel(duration) + ' planned effort.',
-    })
-    if (item.source === 'todos') state.todos = state.todos.filter((t) => t.id !== item.id)
-    if (item.source === 'notes') state.notes = state.notes.filter((n) => n.id !== item.id)
+    const task = byId.get(item.id)
+    const windows = allWindows().filter((w) => w.itemId === item.id)
+    const outside = segments.some(
+      ({ date: day }) =>
+        (task?.date && task.date < day) ||
+        (windows.length && !windows.some((w) => day >= w.start && day <= w.end && day <= (w.due || w.end))),
+    )
+    const id = reserve(item, segments)
     Object.assign(calState(), { day: date, month: date.slice(0, 7), selected: { kind: 'event', id } })
     if (date === TODAY) state.selected = id
     commit('Time block saved.')
-    root.querySelector('.wc-status').textContent =
-      date === TODAY ? 'Scheduled for today. Your dashboard is updated.' : 'Scheduled for ' + fullDate(date) + '.'
+    root.querySelector('.wc-status').textContent = outside
+      ? 'Saved. Time outside the work window or deadline does not cover the estimate.'
+      : segments.length > 1
+        ? 'Overnight session booked across both dates.'
+        : date === TODAY
+          ? 'Scheduled for today. Your dashboard is updated.'
+          : 'Scheduled for ' + fullDate(date) + '.'
   })
   // Drag empty date cells to draft a window; assignment is explicit before saving.
   const rangeHint = el('p', 'wc-rangehint', 'Drag across dates to create a WorkWindow · or Shift-click an end date.')
@@ -1021,12 +1138,6 @@ export function mountWorkspace(container, initialState, onChange) {
       showNotice('Create a task or project, then assign its WorkWindow.')
       return
     }
-    state.events
-      .filter((e) => !isDone(e.id))
-      .forEach((e) => {
-        if (!rangeOptions.some((o) => o.id === e.id || o.title === e.title))
-          rangeOptions.push({ key: 'event:' + e.id, id: e.id, title: e.title, source: 'event' })
-      })
     const picker = rangeDialog.querySelector('.wc-range-item')
     picker.replaceChildren()
     const placeholder = el('option', '', 'Choose a task or project')
@@ -1058,6 +1169,7 @@ export function mountWorkspace(container, initialState, onChange) {
   const originalDrawCalendar = drawCalendar
   drawCalendar = function () {
     originalDrawCalendar()
+    if (state.page !== 'calendar') return
     const cs = calState(),
       first =
         cs.mode === 'week'
@@ -1162,55 +1274,15 @@ export function mountWorkspace(container, initialState, onChange) {
     root.querySelector('.wc-status').textContent = 'WorkWindow assigned to ' + item.title + '.'
   })
   const workflowStages = ['Backlog', 'Ready', 'In progress', 'Done']
-  const projectSeeds = []
-  const taskSeeds = []
-  function workflowState() {
-    if (!state.workItems) state.workItems = []
-    if (!state.taskMeta) state.taskMeta = {}
-  }
-  function projectList() {
-    return [...projectSeeds, ...state.projects.filter((p) => !projectSeeds.some((s) => s.id === p.id))]
-  }
-  function allTasks() {
-    workflowState()
-    const found = new Map()
-    for (const source of ['done', 'events', 'todos', 'notes', 'workItems']) {
-      for (const raw of state[source]) {
-        if (source === 'notes' && raw.type !== 'Task') continue
-        if (found.has(raw.id)) continue
-        const meta = state.taskMeta[raw.id] || {},
-          seed = taskSeeds.find((t) => t.id === raw.id)
-        const project = meta.project !== undefined ? meta.project : raw.project || seed?.project || ''
-        const status =
-          source === 'done'
-            ? 'Done'
-            : (meta.status === 'Done' ? null : meta.status) ||
-              (source === 'workItems' ? raw.status : source === 'notes' ? 'Backlog' : 'Ready')
-        found.set(raw.id, {
-          ...seed,
-          ...raw,
-          ...meta,
-          id: raw.id,
-          title: raw.title || raw.text,
-          project,
-          status,
-          source,
-        })
-      }
-    }
-    return [...found.values()]
-  }
-  function taskBlocked(t) {
-    if (t.status === 'Done') return ''
-    if (t.blocked) return t.blocked
-    for (const id of new Set([...(t.dependencies || []), t.dependsOn].filter(Boolean))) {
-      const dependency = allTasks().find((x) => x.id === id)
-      if (dependency && dependency.status !== 'Done') return 'Waiting for ' + dependency.title
-    }
-    return ''
-  }
+  const projectList = () => state.projects
+  const allTasks = () => tasks
+  const taskBlocked = (t) => blockingReason(t, byId)
+  const nextBooking = (id) =>
+    state.events
+      .filter((e) => e.id === id && e.date >= TODAY)
+      .sort((a, b) => a.date.localeCompare(b.date) || a.start.localeCompare(b.start))[0]
   function taskTime(t) {
-    const event = state.events.find((e) => e.id === t.id)
+    const event = nextBooking(t.id)
     if (event) return dateLabel(event.date || TODAY) + ' · ' + clock(event.start) + '–' + clock(event.end)
     const anytime = state.todos.find((x) => x.id === t.id)
     if (anytime) return dateLabel(anytime.plannedFor || TODAY) + ' · anytime'
@@ -1218,55 +1290,10 @@ export function mountWorkspace(container, initialState, onChange) {
     return w ? 'Window · ' + shortDate(w.start) + '–' + shortDate(w.end) : 'Not scheduled'
   }
   function projectStats(p) {
-    const tasks = allTasks().filter((t) => t.project === p.title),
-      done = tasks.filter((t) => t.status === 'Done').length,
-      blocked = tasks.filter((t) => taskBlocked(t)),
-      open = tasks.filter((t) => t.status !== 'Done')
-    const available = open.filter((t) => !taskBlocked(t))
-    available.sort((a, b) => {
-      const unblocks = (t) => blocked.filter((x) => x.dependsOn === t.id).length
-      return (
-        unblocks(b) - unblocks(a) ||
-        (inToday(b.id) ? 1 : 0) - (inToday(a.id) ? 1 : 0) ||
-        ['In progress', 'Ready', 'Backlog'].indexOf(a.status) - ['In progress', 'Ready', 'Backlog'].indexOf(b.status)
-      )
-    })
-    const next = available[0],
-      windows = allWindows().filter((w) => w.type === 'project' && (w.itemId === p.id || w.title === p.title)),
-      deadline = windows.map((w) => w.due || w.end).sort()[0]
-    const estimates = open.map((t) =>
-      allWindows()
-        .filter((w) => w.type !== 'project' && w.itemId === t.id)
-        .reduce((sum, w) => sum + w.effort, 0),
-    )
-    const ids = new Set(tasks.map((t) => t.id))
-    const booked = state.events
-      .filter(
-        (e) =>
-          (ids.has(e.id) || e.project === p.title) &&
-          (e.date || TODAY) >= TODAY &&
-          (!deadline || (e.date || TODAY) <= deadline) &&
-          !isDone(e.id),
-      )
-      .reduce((sum, e) => sum + minutes(e.end) - minutes(e.start), 0)
-    const recent = tasks
-      .filter(
-        (t) => t.status === 'Done' && t.completedOn && t.completedOn >= plusDays(TODAY, -6) && t.completedOn <= TODAY,
-      )
-      .sort((a, b) => b.completedOn.localeCompare(a.completedOn))
-    return {
-      tasks,
-      done,
-      blocked,
-      next,
-      windows,
-      open,
-      deadline,
-      booked,
-      estimatedCount: estimates.filter(Boolean).length,
-      openEffort: estimates.reduce((a, b) => a + b, 0),
-      recent,
-    }
+    const plan = currentPlan()
+    if (!summaries.has(p.id))
+      summaries.set(p.id, projectSummary(state, p, tasks, TODAY, plusDays(TODAY, -6), asOf, plan))
+    return summaries.get(p.id)
   }
   function openProject(title) {
     state.projectSelected = projectList().find((p) => p.title === title)?.id
@@ -1278,12 +1305,12 @@ export function mountWorkspace(container, initialState, onChange) {
   }
   function calendarFor(item, windowMode = false) {
     const w = allWindows().find((w) => w.itemId === item.id)
-    const event = state.events.find((e) => e.id === item.id)
+    const event = nextBooking(item.id)
     const date = w?.start || event?.date || TODAY
     Object.assign(calState(), {
       day: date,
       month: date.slice(0, 7),
-      selected: w ? { kind: 'window', id: w.id } : event ? { kind: 'event', id: event.id } : null,
+      selected: w ? { kind: 'window', id: w.id } : event ? { kind: 'event', id: bookingKey(event) } : null,
     })
     changePage('calendar')
     if (!w && !event) {
@@ -1292,141 +1319,24 @@ export function mountWorkspace(container, initialState, onChange) {
       const opt = scheduleOptions().find((o) => o.id === item.id)
       if (opt) {
         root.querySelector('.wc-planitem').value = opt.key
+        suggestStart()
         root.querySelector('.wc-planitem').focus()
         root.querySelector('.wc-planner').scrollIntoView({ block: 'center' })
       }
     }
   }
-  const oldScheduleOptions = scheduleOptions
-  scheduleOptions = function () {
-    const options = oldScheduleOptions()
-    allTasks()
-      .filter((t) => t.status !== 'Done' && !state.events.some((e) => e.id === t.id))
-      .forEach((t) => {
-        if (!options.some((o) => o.id === t.id))
-          options.push({ key: 'work:' + t.id, id: t.id, title: t.title, project: t.project, source: 'workItems' })
-      })
-    return options
-  }
   let updateTaskStatus = function (t, status) {
-    workflowState()
     state.taskMeta[t.id] = { ...state.taskMeta[t.id], status }
     if (status === 'Done' && t.status !== 'Done') {
-      for (const source of ['events', 'todos', 'notes', 'workItems'])
-        state[source] = state[source].filter((x) => x.id !== t.id)
-      state.done.push({ ...t, from: t.source, completedOn: TODAY })
+      recordCompletion(t, t.source)
     } else if (t.status === 'Done' && status !== 'Done') {
       state.done = state.done.filter((x) => x.id !== t.id)
       state.workItems = state.workItems.filter((x) => x.id !== t.id)
-      state.workItems.push({ ...t, status })
+      const { bookings: _bookings, completedOn: _completed, from: _from, ...rest } = t
+      state.workItems.push({ ...rest, status })
     }
     commit(t.title + ' → ' + status)
     root.querySelector('.wb-feedback').textContent = t.title + ' moved to ' + status + '. All views updated.'
-  }
-  function taskCard(t) {
-    const card = el('article', 'wb-task')
-    card.draggable = false
-    card.dataset.taskId = t.id
-    card.addEventListener('dragstart', (e) => {
-      e.dataTransfer.setData('text/plain', t.id)
-      e.dataTransfer.effectAllowed = 'move'
-    })
-    if (t.project) card.append(button(t.project, () => openProject(t.project), 'wd-link wb-projectlink'))
-    else card.append(el('p', '', 'Standalone task'))
-    card.append(el('h3', '', t.title))
-    const blocker = taskBlocked(t)
-    if (blocker) card.append(el('p', 'wb-blocker', 'Blocked · ' + blocker))
-    card.append(el('p', '', t.status === 'Done' ? 'Completed' : taskTime(t)))
-    const status = el('select')
-    status.setAttribute('aria-label', 'Status for ' + t.title)
-    workflowStages.forEach((value) => {
-      const opt = el('option', '', value)
-      opt.value = value
-      status.append(opt)
-    })
-    status.value = t.status
-    status.addEventListener('change', () => updateTaskStatus(t, status.value))
-    card.append(status)
-    const assignment = el('select')
-    assignment.setAttribute('aria-label', 'Project for ' + t.title)
-    ;['', ...projectList().map((p) => p.title)].forEach((name) => {
-      const opt = el('option', '', name || 'No project')
-      opt.value = name
-      assignment.append(opt)
-    })
-    assignment.value = t.project || ''
-    assignment.addEventListener('change', () => {
-      state.taskMeta[t.id] = { ...state.taskMeta[t.id], project: assignment.value }
-      for (const source of ['todos', 'events', 'notes', 'done', 'workItems'])
-        state[source].filter((x) => x.id === t.id).forEach((x) => (x.project = assignment.value))
-      commit('Project assignment updated.')
-    })
-    const manage = el('details', 'wb-manage')
-    manage.append(el('summary', 'cursor-interaction', 'Project & blocker'), assignment)
-    card.append(manage)
-    if (t.status !== 'Done') {
-      const actions = el('div', 'wb-actions')
-      if (!inToday(t.id))
-        actions.append(
-          button('Add to today', () => {
-            addToday({ id: t.id, title: t.title, project: t.project })
-            root.querySelector('.wb-feedback').textContent = t.title + ' added to the dashboard’s Today list.'
-          }),
-        )
-      else actions.append(button('View today', () => changePage('dashboard')))
-      actions.append(
-        button(state.events.some((e) => e.id === t.id) ? 'View calendar' : 'Plan time', () => calendarFor(t)),
-      )
-      const blocked = button(t.blocked ? 'Clear blocker' : 'Flag blocker', () => {
-        state.taskMeta[t.id] = { ...state.taskMeta[t.id], blocked: t.blocked ? '' : 'Needs attention' }
-        commit('Blocker updated.')
-      })
-      if (!t.dependsOn) manage.append(blocked)
-      card.append(actions)
-    }
-    return card
-  }
-  let drawBoard = function () {
-    const filter = root.querySelector('.wb-filter')
-    filter.replaceChildren()
-    ;['All work', ...projectList().map((p) => p.title), 'No project'].forEach((name) => {
-      const o = el('option', '', name)
-      o.value = name
-      filter.append(o)
-    })
-    filter.value = state.boardFilter || 'All work'
-    if (!filter.value) filter.value = 'All work'
-    const tasks = allTasks().filter(
-      (t) => filter.value === 'All work' || (filter.value === 'No project' ? !t.project : t.project === filter.value),
-    )
-    root.querySelector('.wb-summary').textContent =
-      tasks.length + ' tasks · ' + tasks.filter((t) => taskBlocked(t)).length + ' blocked'
-    const host = root.querySelector('.wb-columns')
-    host.replaceChildren()
-    workflowStages.forEach((stage) => {
-      const col = el('section', 'wb-column')
-      col.dataset.stage = stage
-      col.setAttribute('aria-label', stage + ' tasks')
-      const list = tasks.filter((t) => t.status === stage)
-      const head = el('h2', '', stage)
-      head.append(el('span', '', String(list.length)))
-      col.append(head)
-      list.forEach((t) => col.append(taskCard(t)))
-      if (!list.length) col.append(el('p', 'wp-empty', 'No tasks here.'))
-      col.addEventListener('dragover', (e) => {
-        e.preventDefault()
-        e.dataTransfer.dropEffect = 'move'
-        col.classList.add('wb-over')
-      })
-      col.addEventListener('dragleave', () => col.classList.remove('wb-over'))
-      col.addEventListener('drop', (e) => {
-        e.preventDefault()
-        col.classList.remove('wb-over')
-        const t = allTasks().find((t) => t.id === e.dataTransfer.getData('text/plain'))
-        if (t) updateTaskStatus(t, stage)
-      })
-      host.append(col)
-    })
   }
   function progressMeter(done, total) {
     const meter = el('div', 'wd-meter')
@@ -1625,7 +1535,13 @@ export function mountWorkspace(container, initialState, onChange) {
     input.required = true
     const create = () => {
       if (!input.reportValidity() || !input.value.trim()) return
-      state.workItems.push({ id: uid(), title: input.value.trim(), project: p.title, status: 'Backlog' })
+      state.workItems.push({
+        id: uid(),
+        title: input.value.trim(),
+        project: p.title,
+        projectId: p.id,
+        status: 'Backlog',
+      })
       commit('Task added to project backlog.')
     }
     add.append(input, button('Add task', create, 'wc-btn'))
@@ -1693,7 +1609,7 @@ export function mountWorkspace(container, initialState, onChange) {
             inToday(s.next.id) ? 'View today’s work' : 'Add to today',
             () => {
               if (inToday(s.next.id)) {
-                state.selected = s.next.id
+                state.selected = bookingKey(activeEvents().find((e) => e.id === s.next.id) || s.next)
                 drawDetail()
                 root.querySelector('.wd-day').scrollIntoView({ block: 'start' })
               } else addToday({ id: s.next.id, title: s.next.title, project: p.title })
@@ -1800,7 +1716,16 @@ export function mountWorkspace(container, initialState, onChange) {
       windowSection.append(
         el('p', 'wb-windowhint', 'Optional. Set a window for this task; the project’s timetable stays separate.'),
       )
-    form.append(windowSection)
+    const effortEditorForTask = effortEditor({
+      el,
+      button,
+      task: t,
+      plan: currentPlan().plans.get(t.id),
+      state,
+      today: TODAY,
+      durationLabel,
+    })
+    form.append(windowSection, effortEditorForTask.section)
     const blockSection = el('div', 'wb-editorblock')
     const checkLabel = el('label', 'wb-blockcheck')
     const blocked = el('input')
@@ -1850,6 +1775,11 @@ export function mountWorkspace(container, initialState, onChange) {
     const saveCard = (e) => {
       e.preventDefault()
       if (!form.reportValidity() || !title.value.trim()) return
+      const log = effortEditorForTask.read()
+      if (!log) {
+        notice.textContent = 'Check work dates and minutes. A day can contain at most 1,440 minutes across all tasks.'
+        return
+      }
       const drafts = []
       for (const inputs of windowInputs) {
         const { original, start, end, effort } = inputs
@@ -1865,7 +1795,13 @@ export function mountWorkspace(container, initialState, onChange) {
           notice.textContent = 'Enter a start date, a deadline on or after it, and a positive effort estimate.'
           return
         }
-        drafts.push({ original, start: start.value, end: end.value, effort: Math.round(Number(effort.value) * 60) })
+        const total = Math.round(Number(effort.value) * 60)
+        const parts = resizeParts(original?.parts, total)
+        if (!parts || !Number.isSafeInteger(total)) {
+          notice.textContent = 'Enter an estimate that covers all fixed parts of this window.'
+          return
+        }
+        drafts.push({ original, start: start.value, end: end.value, effort: total, parts })
       }
 
       const patch = {
@@ -1873,12 +1809,14 @@ export function mountWorkspace(container, initialState, onChange) {
         description: description.value.trim(),
         notes: notes.value.trim(),
         project: project.value,
+        projectId: projectIdFor(state, project.value),
         blocked: blocked.checked ? reason.value.trim() || 'Needs attention' : '',
         dependsOn: dependency.value,
         dependencies: [
           ...new Set([...(t.dependencies || []).filter((id) => id !== t.dependsOn), dependency.value].filter(Boolean)),
         ],
       }
+      if (log.length || state.effortLog) state.effortLog = log
       if (drafts.length) {
         if (!state.workWindows) state.workWindows = copy(defaultWindows)
         drafts.forEach((d) => {
@@ -1891,11 +1829,11 @@ export function mountWorkspace(container, initialState, onChange) {
             end: d.end,
             due: d.end,
             effort: d.effort,
+            parts: d.parts,
           }
           if (existing) {
-            if (existing.effort !== d.effort) existing.parts = [['Focus', d.effort]]
             Object.assign(existing, fields)
-          } else state.workWindows.push({ id: 'window-' + uid(), ...fields, parts: [['Focus', d.effort]] })
+          } else state.workWindows.push({ id: 'window-' + uid(), ...fields })
         })
       }
       state.taskMeta[t.id] = { ...state.taskMeta[t.id], ...patch }
@@ -2038,7 +1976,7 @@ export function mountWorkspace(container, initialState, onChange) {
     more.hidden = open || cards.length <= 3
     scheduleProjectAlignment()
   }
-  drawBoard = function () {
+  let drawBoard = function () {
     const filter = root.querySelector('.wb-filter')
     filter.replaceChildren()
     ;['All work', ...projectList().map((p) => p.title), 'No project'].forEach((name) => {
@@ -2238,8 +2176,9 @@ export function mountWorkspace(container, initialState, onChange) {
     root.querySelector('.wc-view').hidden = page !== 'calendar'
     root.querySelector('.wb-view').hidden = page !== 'boards'
     root.querySelector('.wp-view').hidden = page !== 'projects'
-    drawBoard()
-    drawProjectPages()
+    if (page === 'boards') drawBoard()
+    else if (cardDialog.open) drawCardDialog()
+    if (page === 'projects') drawProjectPages()
   }
   root.querySelector('.wb-filter').addEventListener('change', (e) => {
     state.boardFilter = e.target.value
@@ -2261,7 +2200,8 @@ export function mountWorkspace(container, initialState, onChange) {
       return w?.type === 'project' ? w.title : allTasks().find((t) => t.id === w?.itemId)?.project || ''
     }
     if (kind === 'reminder') return state.reminders.find((r) => r.id === id)?.project || ''
-    return allTasks().find((t) => t.id === id)?.project || ''
+    if (kind === 'event') id = state.events.find((e) => bookingKey(e) === id)?.id || id
+    return byId.get(id)?.project || ''
   }
   function decorateCalendar() {
     root.querySelectorAll('.wc-view [data-work-id]').forEach((node) => {
@@ -2313,9 +2253,8 @@ export function mountWorkspace(container, initialState, onChange) {
   const identityTodos = drawTodos
   drawTodos = function () {
     identityTodos()
-    root.querySelectorAll('.wd-todo').forEach((row, i) => {
-      const t = state.todos[i],
-        project = workProject(t.id, 'task')
+    root.querySelectorAll('.wd-todo').forEach((row) => {
+      const project = workProject(row.dataset.taskId, 'task')
       identity(row, project)
       const text = row.querySelector('label>span')
       text.querySelector('small')?.remove()
@@ -2348,8 +2287,8 @@ export function mountWorkspace(container, initialState, onChange) {
     box.querySelector('.ww-project-ribbon')?.remove()
     identityDetail()
     if (!box.hidden) {
-      const event = activeEvents().find((e) => e.id === state.selected) || activeEvents()[0]
-      box.prepend(ribbon(workProject(event.id, 'event')))
+      const event = activeEvents().find((e) => bookingKey(e) === state.selected) || activeEvents()[0]
+      box.prepend(ribbon(workProject(bookingKey(event), 'event')))
     }
   }
   const identityTimeline = formatTimelineTimes
@@ -2358,7 +2297,7 @@ export function mountWorkspace(container, initialState, onChange) {
     calendar.shadowRoot?.querySelectorAll('[data-event-index]').forEach((node) => {
       const event = activeEvents()[Number(node.dataset.eventIndex)]
       if (!event) return
-      const project = workProject(event.id, 'event')
+      const project = workProject(bookingKey(event), 'event')
       node.style.background = 'color-mix(in srgb,' + projectColor(project) + ' 28%,var(--wd-panel))'
       node.style.borderLeft = '4px solid ' + projectColor(project)
       node.setAttribute(
@@ -2586,7 +2525,7 @@ export function mountWorkspace(container, initialState, onChange) {
   const identityCalendar = drawCalendar
   drawCalendar = function () {
     identityCalendar()
-    decorateCalendar()
+    if (state.page === 'calendar') decorateCalendar()
   }
   // Shared capture keeps the same draft and creation controls in every view.
   const captureForm = root.querySelector('.wd-capture'),
@@ -2808,10 +2747,16 @@ export function mountWorkspace(container, initialState, onChange) {
 
   // A project summary explains the next action, constraints, and time planning.
   function projectPlanningText(s) {
-    const booked = durationLabel(s.booked) + ' booked' + (s.deadline ? ' through ' + shortDate(s.deadline) : ' ahead')
+    const worked = durationLabel(s.logged) + ' logged total'
+    const booked = worked + ' · ' + durationLabel(s.booked) + ' booked ahead'
     if (!s.tasks.length) return 'Add a task to start planning.'
     if (!s.open.length)
-      return s.tasks.length === 1 ? 'Your task is complete.' : 'All ' + s.tasks.length + ' tasks complete.'
+      return (
+        (s.tasks.length === 1 ? 'Your task is complete.' : 'All ' + s.tasks.length + ' tasks complete.') +
+        ' ' +
+        worked +
+        '.'
+      )
     if (!s.estimatedCount)
       return (
         booked +
@@ -2822,24 +2767,55 @@ export function mountWorkspace(container, initialState, onChange) {
           : ' open tasks still need effort estimates.')
       )
     const estimate =
-      durationLabel(s.openEffort) + ' estimated across ' + s.estimatedCount + ' of ' + s.open.length + ' open tasks'
-    if (s.estimatedCount < s.open.length)
-      return booked + ' · ' + estimate + '. ' + (s.open.length - s.estimatedCount) + ' estimates missing.'
+      durationLabel(s.openEffort) + ' estimated · ' + durationLabel(s.remaining) + ' remaining on estimated tasks'
+    const missingEstimates = s.open.length - s.estimatedCount
+    const { shortfall, suggestions } = s.forecast
+    const firstSlot = suggestions[0]
+    const hint = shortfall
+      ? ' Short by ' +
+        durationLabel(shortfall) +
+        ' within ' +
+        planningLabel +
+        ' before the deadline. You can book outside these hours.'
+      : firstSlot
+        ? ' Suggested for ' +
+          byId.get(firstSlot.taskId).title +
+          ' · ' +
+          dateLabel(firstSlot.date) +
+          ' ' +
+          clock(firstSlot.start) +
+          '–' +
+          clock(firstSlot.end) +
+          '.'
+        : ''
+    if (missingEstimates)
+      return (
+        booked +
+        ' · ' +
+        estimate +
+        '. ' +
+        missingEstimates +
+        (missingEstimates === 1 ? ' estimate missing.' : ' estimates missing.') +
+        hint
+      )
     return (
       booked +
       ' · ' +
       estimate +
       '. ' +
-      (s.booked < s.openEffort
-        ? durationLabel(s.openEffort - s.booked) + ' more to book.'
-        : 'Enough time booked for the current estimates.')
+      (s.remaining === 0
+        ? 'Estimate reached. Review the open tasks.'
+        : s.missing > 0
+          ? durationLabel(s.missing) + ' more to book.' + hint
+          : 'Enough time booked for the current estimates.')
     )
   }
   function nextReason(s) {
     if (!s.next && s.tasks.length && s.done === s.tasks.length)
       return 'Review the outcome or add a next step when needed.'
     if (!s.next) return s.blocked.length ? 'Resolve a blocker to move forward.' : 'Choose the next concrete step.'
-    const unblocks = s.blocked.filter((t) => t.dependsOn === s.next.id).length
+    if (s.nextDue) return (s.nextDue < TODAY ? 'Overdue since ' : 'Due ') + dateLabel(s.nextDue)
+    const unblocks = s.unblocks
     return unblocks
       ? 'Unblocks ' + unblocks + ' task' + (unblocks === 1 ? '' : 's')
       : s.next.status === 'In progress'
@@ -2962,13 +2938,23 @@ export function mountWorkspace(container, initialState, onChange) {
     const snapshot = taskSnapshot(task.id),
       id = uid()
     state.todos = state.todos.filter((t) => t.id !== task.id)
-    state.events = state.events.filter((e) => e.id !== task.id || (e.date || TODAY) !== TODAY)
+    const movedSessions = new Set(
+      activeEvents()
+        .filter((e) => e.id === task.id && e.sessionId && e.bookingId === e.sessionId)
+        .map((e) => e.sessionId),
+    )
+    state.events = state.events.filter(
+      (e) => e.id !== task.id || ((e.date || TODAY) !== TODAY && !movedSessions.has(e.sessionId)),
+    )
     const value = { ...task }
     delete value.start
     delete value.end
     delete value.source
     delete value.completedOn
     delete value.from
+    value.date = byId.get(task.id)?.date || ''
+    delete value.bookingId
+    delete value.sessionId
     if (date) state.todos.push({ ...value, plannedFor: date })
     else {
       if (!state.workItems.some((t) => t.id === task.id)) state.workItems.push({ ...value, status: 'Backlog' })
@@ -3122,7 +3108,7 @@ export function mountWorkspace(container, initialState, onChange) {
     selectionWithDefer()
     const box = root.querySelector('.wd-selection')
     box.querySelector('.ww-deferblock')?.remove()
-    const task = activeEvents().find((t) => t.id === state.selected)
+    const task = activeEvents().find((t) => bookingKey(t) === state.selected)
     if (task)
       box.append(
         button(
@@ -3189,6 +3175,7 @@ export function mountWorkspace(container, initialState, onChange) {
   const releaseCalendar = drawCalendar
   drawCalendar = function () {
     releaseCalendar()
+    if (state.page !== 'calendar') return
     const empty = !scheduleOptions().length
     root.querySelector('.wc-save').disabled = empty
     root.querySelector('.wc-planitem').disabled = empty
@@ -3211,7 +3198,8 @@ export function mountWorkspace(container, initialState, onChange) {
   updateCapture()
 
   const dayTimer = setInterval(() => {
-    const next = localDate(new Date())
+    const now = new Date()
+    const next = localDate(now)
     if (next !== TODAY) {
       TODAY = next
       TOMORROW = plusDays(TODAY, 1)
@@ -3219,6 +3207,20 @@ export function mountWorkspace(container, initialState, onChange) {
       root.querySelector('.wd-header .wd-eyebrow').textContent = fullDate(TODAY)
       root.querySelector('.wd-date').textContent = shortDate(TODAY)
       render()
+    } else if (state.page === 'calendar' && now.getHours() * 60 + now.getMinutes() !== asOf) {
+      // Refresh the available minutes without clearing a manual start or the selected task.
+      const details = root.querySelector('.wc-daydetail')
+      if (details.contains(document.activeElement)) return
+      const expanded = details.querySelector('details.ww-effort')?.open
+      drawCalendarDay()
+      const suggestions = details.querySelector('details.ww-effort')
+      if (expanded && suggestions) suggestions.open = true
+      if (
+        !manualStart &&
+        !root.querySelector('.wc-planform').contains(document.activeElement) &&
+        !root.querySelector('.wc-error').textContent
+      )
+        suggestStart()
     }
   }, 30000)
   lucide.createIcons()
