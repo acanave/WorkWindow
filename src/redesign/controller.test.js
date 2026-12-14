@@ -388,3 +388,94 @@ it('refreshes calendar capacity at 9 PM while retaining a manual late-night book
     vi.useRealTimers()
   }
 })
+
+describe('Inbox review and deadlines', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2030-06-03T08:00:00'))
+  })
+  afterEach(() => vi.useRealTimers())
+  const incoming = {
+    id: 'telegram-1',
+    text: 'Call tomorrow <img src=x>',
+    project: 'Launch',
+    projectId: 'pr',
+    when: 'From Telegram',
+    capture: { via: 'telegram', reviewed: false, at: '2030-06-01T10:08:05.321+00:00' },
+  }
+  const others = [1, 2, 3].map((i) => ({ id: 'n' + i, text: 'Ordinary sticky ' + i }))
+  const review = (label) => fireEvent.click(within(q('.wd-note')).getByRole('button', { name: label }))
+  it.each(['Add to today', 'Make task', 'Keep sticky', 'Dismiss'])(
+    'prioritizes a plain message, supports %s and undoes it once',
+    (label) => {
+      const notes = [...others, incoming]
+      seed({ projects: [project], notes })
+      expect(q('.wd-backlog .wd-subtitle').textContent).toContain('1 from Telegram')
+      expect(q('.wd-note').textContent).toContain('Launch')
+      expect(q('.wd-note p').textContent).toBe(incoming.text)
+      expect(q('.wd-note img')).toBeNull()
+      review(label)
+      const state = latest()
+      expect(state.notes.length).toBe(label === 'Keep sticky' ? 4 : 3)
+      expect(state.todos.length).toBe(label === 'Add to today' ? 1 : 0)
+      expect(state.workItems.length).toBe(label === 'Make task' ? 1 : 0)
+      expect(state.events).toEqual([])
+      expect(state.reminders).toEqual([])
+      const moved = [...state.todos, ...state.workItems, ...state.notes].find((n) => n.id === incoming.id)
+      if (label === 'Dismiss') expect(moved).toBeUndefined()
+      else {
+        expect(moved.capture.reviewed).toBe(true)
+        expect(moved.date).toBeUndefined()
+        expect(moved.projectId).toBe(project.id)
+        if (label === 'Make task') expect(moved).toMatchObject({ status: 'Backlog', title: incoming.text })
+        if (label === 'Add to today') expect(moved).toMatchObject({ plannedFor: '2030-06-03', title: incoming.text })
+      }
+      expect(q('.wd-backlog .wd-subtitle').textContent).not.toContain('Telegram')
+      fireEvent.click(q('.ww-toast button'))
+      expect(latest()).toMatchObject({ notes, todos: [], workItems: [] })
+      expect(q('.wd-backlog .wd-subtitle').textContent).toContain('1 from Telegram')
+      seed(state)
+      expect(q('.wd-backlog .wd-subtitle').textContent).not.toContain('Telegram')
+    },
+  )
+  it('preserves long and multiline input in task notes and expires Undo after the next change', () => {
+    const text = 'A'.repeat(178) + '😀 at the library\nBring the forms'
+    seed({ projects: [project], notes: [{ ...incoming, text }] })
+    review('Make task')
+    expect(latest().workItems[0]).toMatchObject({ title: 'A'.repeat(178) + '…', notes: text })
+    const undo = q('.ww-toast button')
+    capture('Some other thought', 'Sticky')
+    fireEvent.click(undo)
+    expect(latest().workItems[0].notes).toBe(text)
+    expect(latest().notes.map((n) => n.text)).toEqual(['Some other thought'])
+  })
+  it('lists open deadlines through day seven in order and opens the selected task', () => {
+    const dates = ['2030-06-02', '2030-06-03', '2030-06-09', '2030-06-10']
+    seed({
+      projects: [project],
+      workWindows: [windowA],
+      workItems: [task, ...dates.map((date, i) => ({ id: 'd' + i, title: 'Due ' + i, date, status: 'Ready' }))],
+      done: [{ id: 'done', title: 'Finished', date: dates[0], completedOn: dates[0] }],
+    })
+    expect(q('.ww-dayreview').textContent).toContain('Deadlines need attention')
+    expect([...host.querySelectorAll('.ww-deadline strong')].map((e) => e.textContent)).toEqual([
+      'Due 0',
+      'Due 1',
+      'Design',
+      'Due 2',
+    ])
+    expect(q('.ww-deadline').textContent).toContain('Overdue')
+    expect(q('.ww-deadlines details summary').textContent).toContain('1 more')
+    fireEvent.click(q('.ww-deadline'))
+    expect(q('.wb-editor')).toBeTruthy()
+  })
+  it('links a project deadline to the project and hides it once all tasks are done', () => {
+    const workWindows = [{ ...windowA, type: 'project', itemId: 'pr', title: 'Launch' }]
+    seed({ projects: [project], workWindows, workItems: [task] })
+    expect(q('.ww-deadline').textContent).toContain('Project deadline')
+    fireEvent.click(q('.ww-deadline'))
+    expect(latest().projectSelected).toBe('pr')
+    seed({ projects: [project], workWindows, done: [{ ...task, status: 'Done', completedOn: '2030-06-02' }] })
+    expect(q('.ww-deadlines').hidden).toBe(true)
+  })
+})

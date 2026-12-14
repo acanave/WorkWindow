@@ -50,9 +50,11 @@ jobs:
             -f docs/personal-access.sql \
             -f docs/redesigned-workspaces.sql \
             -f candidates/task-approval/schema.sql \
-            -f candidates/task-approval/project-review.sql
+            -f candidates/task-approval/project-review.sql \
+            -f candidates/task-approval/inbox-capture.sql
       - name: Run project review tests with the synthetic approval fixture
         working-directory: candidates/task-approval
         run: |
           python3 -c 'from test_api import ApprovalAPI; ApprovalAPI().setUp()'
           psql -X -v ON_ERROR_STOP=1 -f test-project-review.sql
+          psql -X -v ON_ERROR_STOP=1 -f test-inbox-capture.sql

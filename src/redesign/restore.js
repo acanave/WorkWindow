@@ -46,6 +46,17 @@ function validateFields(row) {
     check(row[key] == null || typeof row[key] === 'string')
   }
   for (const key of ['date', 'plannedFor', 'completedOn']) if (row[key]) check(day(row[key]))
+  if (row.capture != null) {
+    const { via, reviewed, at } = row.capture
+    check(
+      via === 'telegram' &&
+        typeof reviewed === 'boolean' &&
+        text(at) &&
+        day(at.slice(0, 10)) &&
+        /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/.test(at) &&
+        Number.isFinite(Date.parse(at)),
+    )
+  }
   if (row.reminderAt) check(timestamp(row.reminderAt))
   if (row.dependencies) check(Array.isArray(row.dependencies) && row.dependencies.every(text))
   if (row.bookings) {

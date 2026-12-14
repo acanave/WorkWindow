@@ -302,3 +302,22 @@ it('preserves the latest logged time and overnight reservations through a failed
   expect(harness.save).toHaveBeenLastCalledWith(updated, 8)
   expect(JSON.parse(localStorage.getItem(key))).toEqual({ state: updated, revision: 9, dirty: false })
 })
+
+it('receives an inbox note on focus without rewriting it or dropping the local draft', async () => {
+  const note = {
+    id: 'inbox-1',
+    text: 'Check the school calendar',
+    capture: { via: 'telegram', reviewed: false, at: '2030-06-03T09:30:00+00:00' },
+  }
+  const captureDraft = { type: 'Sticky', text: 'Half written' }
+  localStorage.setItem(key, JSON.stringify({ state: { ...emptyWorkspace(), captureDraft }, revision: 1, dirty: false }))
+  harness.load
+    .mockResolvedValueOnce({ state: emptyWorkspace(), revision: 1 })
+    .mockResolvedValueOnce({ state: { ...emptyWorkspace(), notes: [note] }, revision: 2 })
+  render(<Workspace client={client} user={user} />)
+  await screen.findByText('Saved')
+  await act(async () => window.dispatchEvent(new Event('focus')))
+  expect(harness.mounts.at(-1)).toMatchObject({ notes: [note], captureDraft })
+  expect(JSON.parse(localStorage.getItem(key))).toMatchObject({ revision: 2, dirty: false })
+  expect(harness.save).not.toHaveBeenCalled()
+})
