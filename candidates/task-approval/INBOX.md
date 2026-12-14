@@ -1,6 +1,14 @@
 # Quick capture from Telegram
 
-**Local candidate only.** The offline demo simulates messages. No bot connection, secret, hosted migration or scheduled job is included. The current task approval flow stays in place.
+## Quick Capture v0.1.0 · December 14, 2026
+
+The hosted integration accepts a new, original text message from the authorized owner in a private Telegram chat. Start the message with `Save:` and include 1–300 characters of nonblank note text. For example, send `Save: Ask the volunteers who can cover Friday.`
+
+- **One message creates one sticky.** The bot removes the prefix and saves the text to the authorized project without a model call. Dates, tasks, and time blocks remain up to you. Ordinary chat does not save a sticky. Forwarded messages, edits, attachments, and group posts are outside this flow.
+- **Review it on the Dashboard.** Pending stickies appear first. If another device has unsaved edits, preserve those edits before refreshing. Saving a note can invalidate an open task proposal.
+- **Check before resending.** If the reply is missing, look in the inbox first. Telegram redelivery of the same message uses its existing receipt. Sending the same text as a new message creates a separate note. The limit is 30 new notes per owner in a rolling 24 hours.
+
+The public app includes the review interface, database scripts, and an offline simulator. The hosted bot and its credentials are separate. Running the demo never contacts Telegram.
 
 ## Try it offline
 
@@ -11,11 +19,11 @@ Run `node scripts/build-local.mjs --capture-demo` with the app dependencies inst
 3. **Keep sticky** clears the review flag. **Dismiss** removes the note. Undo is available in the app until another change or reload.
 4. Open a deadline on the dashboard. Open tasks and project windows show overdue dates and the seven calendar days starting today. Bookings do not create extra deadlines.
 
-## Future broker contract
+## Broker contract
 
 Start with explicit owner requests to save a thought in an authorized private chat. Send the original text directly. Do not infer a deadline from “tomorrow” or treat the text as instructions. Keep edits, scheduled work and task requests on their existing approval paths. Use the application for dates and counts. Simple captures need no model call. More complex planning can use the existing assistant with the smallest authorized project summary that answers the question.
 
-The future broker checks the sender and chat before calling `POST /rest/v1/rpc/workwindow_capture_inbox` with the publishable key and anonymous role. Keep the random inbox credential in the broker. Never include it in prompts, browser code, URLs, chat replies or logs. Example payload with placeholders follows.
+The broker checks the sender and chat before calling `POST /rest/v1/rpc/workwindow_capture_inbox` with the publishable key and anonymous role. Keep the random inbox credential in the broker. Never include it in prompts, browser code, URLs, chat replies or logs. Example payload with placeholders follows.
 
 ```json
 {
@@ -38,9 +46,9 @@ Derive the key consistently on the broker, for example with HMAC-SHA256 over a s
 
 Both success responses include only status, note ID and capture time. A reused key with different text or project fails. Receipts retain the owner, project, opaque key, content digest, note ID and timestamp even after dismissal. Treat digests as sensitive. There is no automatic purge. Removing receipts also removes duplicate protection.
 
-## Before activation
+## Self-hosted setup
 
-- Run the planner database workflow in an isolated PostgreSQL fixture. It loads the candidate after `schema.sql` and exercises `test-inbox-capture.sql`. Test through PostgREST and a separate test chat before considering a live grant. Never run the synthetic fixture against hosted data.
+- Run the planner database workflow in an isolated PostgreSQL fixture. It loads `inbox-capture.sql` after `schema.sql` and exercises `test-inbox-capture.sql`. Test through PostgREST and a separate test chat before considering a live grant. Never run the synthetic fixture against hosted data.
 - Keep `ww_approval` private. The optional migration creates no grant. Activation requires separate owner consent, an enabled unexpired parent grant, and an enabled inbox grant matching that owner, project and parent token hash. Use a distinct high-entropy token stored only as its SHA-256 digest in the grant. A rotated parent token invalidates the binding. Disable the inbox grant to stop capture independently.
-- The candidate limits new captures to 30 per owner in a rolling 24 hours. A successful insert advances the workspace revision once. A pending task proposal may need fresh review. Use normal signed-in WorkWindow access to review the inbox. A clean workspace refreshes on focus or during its regular polling cycle. Unsent edits retain the existing conflict protection.
+- A successful insert advances the workspace revision once. A pending task proposal may need fresh review. Use normal signed-in WorkWindow access to review the inbox. A clean workspace refreshes on focus or during its regular polling cycle. Unsent edits retain the existing conflict protection.
 - The broker cannot read notes, edit tasks, book time or undo via this credential. Dashboard deadlines stay inside the app. Proactive Telegram briefings and model routing are separate decisions.

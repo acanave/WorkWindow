@@ -6,7 +6,7 @@ The owner verified task creation through Telegram and the hosted review screen. 
 
 ## Optional inbox capture
 
-[Inbox capture](INBOX.md) describes an inactive, separately authorized path for plain stickies. The existing broker token cannot use it.
+[Quick Capture](INBOX.md) is live for the authorized owner in the hosted deployment. A new private Telegram message beginning with `Save:` saves one sticky for review. This path has its own grant and accepts no task edits or bookings. A new sticky changes the workspace revision, so an outstanding proposal may need fresh review. Self-hosted builds require separate setup.
 
 ## Optional read-only planner
 
