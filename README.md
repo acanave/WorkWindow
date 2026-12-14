@@ -8,6 +8,8 @@ For example, a volunteer schedule is due Friday and takes an hour to draft. Give
 
 ![WorkWindow redesigned dashboard with fictional example data](docs/screenshots/dashboard-overview.png)
 
+You can start with a thought and decide later whether it deserves time on the calendar. Keep it as a sticky, turn it into a task, then choose a work window and book time when you’re ready.
+
 ## One workspace, four views
 
 | View      | Purpose                                                                                                                     |
@@ -30,6 +32,16 @@ Use **Time worked** in task details to log actual minutes. For a one-hour estima
 ## Optional Telegram assistant
 
 The hosted deployment includes an owner-only OpenClaw assistant for one authorized project. You can use all four WorkWindow views independently of Telegram.
+
+### Save a thought for later
+
+> Save: Ask the volunteers who can cover Friday.
+
+Send this as a new text message in the owner’s private chat. The bot replies “Saved to your WorkWindow inbox.” Open the Dashboard to find one sticky awaiting review. “Friday” stays part of the note until you choose a date.
+
+Choose **Keep sticky**, **Add to today**, **Make task** (Backlog), or **Dismiss**. Use **Undo** before the next change or reload. If a save times out, check the inbox before sending the text again. A new message counts as a new note.
+
+[Quick Capture guide and offline demo](candidates/task-approval/INBOX.md)
 
 ### Plan the next two hours
 
@@ -73,6 +85,8 @@ See [Privacy](PRIVACY.md) and [Security](SECURITY.md). Never put passwords, toke
 ## Architecture
 
 React/Vite provides the application shell and authentication. `src/redesign/Workspace.jsx` mounts the approved interface, `controller.js` handles view interactions, `model.js` validates and migrates workspaces, and `cloud.js` handles revision-checked persistence. The UI shares one workspace across all four tabs.
+
+The optional Telegram integration separates three actions. The planner reads a project summary. Task changes require signed-in approval. An explicit `Save:` message goes directly to a separate inbox endpoint without a model call. The database saves the note and its receipt together, so a retry of the same Telegram message cannot create a second note while the receipt exists.
 
 Older components in `src/components` and the reducer under `src/state` remain for legacy coverage and reference; they are not the redesigned UI entry point. This is an incremental migration, not a complete rewrite of every source module.
 
