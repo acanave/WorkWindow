@@ -46,25 +46,25 @@ Select any screenshot for a closer look. These examples use fictional data.
   <tr>
     <td width="50%" valign="top">
       <h3>Dashboard</h3>
-      <p>Capture a thought and choose what deserves your attention today.</p>
       <a href="docs/screenshots/dashboard-overview.png"><img src="docs/screenshots/dashboard-overview.png" alt="Dashboard with the sticky inbox, today's schedule and project progress" width="100%" /></a>
+      <p>Capture a thought and choose what deserves your attention today.</p>
     </td>
     <td width="50%" valign="top">
       <h3>Calendar</h3>
-      <p>See work windows across projects and book an open hour.</p>
       <a href="docs/screenshots/calendar-overview.png"><img src="docs/screenshots/calendar-overview.png" alt="Calendar with work windows and time blocks" width="100%" /></a>
+      <p>See work windows across projects and book an open hour.</p>
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
       <h3>Boards</h3>
-      <p>Move tasks from Backlog to Done and spot what’s blocking progress.</p>
       <a href="docs/screenshots/board-overview.png"><img src="docs/screenshots/board-overview.png" alt="Task board with project groups organized by status" width="100%" /></a>
+      <p>Move tasks from Backlog to Done and spot what’s blocking progress.</p>
     </td>
     <td width="50%" valign="top">
       <h3>Projects</h3>
-      <p>Review the next action, schedule, progress and notes in one place.</p>
       <a href="docs/screenshots/projects-overview.png"><img src="docs/screenshots/projects-overview.png" alt="Project view with next steps and saved notes" width="100%" /></a>
+      <p>Review the next action, schedule, progress and notes in one place.</p>
     </td>
   </tr>
 </table>
