@@ -57,6 +57,7 @@ it('keeps inbox origin and review state through export and rejects malformed cap
       JSON.stringify({ ...original, notes: [{ ...original.notes[0], capture: { ...capture, ...override } }] }),
     )
   expect(restore().notes[0].capture).toEqual(capture)
+  expect(restore({ via: 'external' }).notes[0].capture).toEqual({ ...capture, via: 'external' })
   for (const override of [
     { via: 'unknown' },
     { reviewed: 'true' },

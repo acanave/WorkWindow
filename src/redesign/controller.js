@@ -17,6 +17,7 @@ import {
   intervalMinutes,
   bookingSegments,
 } from './planning'
+import { captureLabel } from './captureSources'
 import { awaitingReview, inboxNotes, reviewCapture, deadlineRows } from './inbox'
 import { effortEditor } from './effortEditor'
 import './day-calendar.js'
@@ -261,9 +262,9 @@ export function mountWorkspace(container, initialState, onChange) {
   let drawNotes = function () {
     const host = root.querySelector('.wd-notes')
     host.replaceChildren()
-    const { visible, count } = inboxNotes(state.notes, state.showBacklog)
+    const { visible, count, source } = inboxNotes(state.notes, state.showBacklog)
     root.querySelector('.wd-backlog .wd-subtitle').textContent = count
-      ? count + ' from Telegram to review'
+      ? count + (source ? ' from ' + source : count === 1 ? ' note' : ' notes') + ' to review'
       : 'Capture now. Details can wait.'
     visible.forEach((note) => {
       const article = el('article', 'wd-note')
@@ -272,7 +273,10 @@ export function mountWorkspace(container, initialState, onChange) {
         const stamp = Number.isFinite(at.getTime())
           ? at.toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
           : ''
-        article.append(el('span', 'wd-note-tag', 'Telegram' + (stamp ? ' · ' + stamp : '')), el('p', '', note.text))
+        article.append(
+          el('span', 'wd-note-tag', captureLabel(note.capture.via) + (stamp ? ' · ' + stamp : '')),
+          el('p', '', note.text),
+        )
         const actions = el('div', 'wd-noteactions')
         for (const [key, label, message] of [
           ['today', 'Add to today', 'Added to Today, anytime.'],

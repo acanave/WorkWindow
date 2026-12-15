@@ -1,5 +1,7 @@
 # Quick capture from Telegram
 
+This guide uses Telegram as one example. For another channel, start with the [generic contract](../../INTEGRATIONS.md).
+
 ## Quick Capture v0.1.0 · December 14, 2026
 
 The hosted integration accepts a new, original text message from the authorized owner in a private Telegram chat. Start the message with `Save:` and include 1–300 characters of nonblank note text. For example, send `Save: Ask the volunteers who can cover Friday.`

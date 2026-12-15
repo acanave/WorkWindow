@@ -4,6 +4,8 @@ The November 24 hosted release supports owner-reviewed task proposals for one au
 
 The owner verified task creation through Telegram and the hosted review screen. Update and retry behavior are covered by the [isolated approval checks](https://github.com/acanave/WorkWindow/actions/runs/44871924488).
 
+See [integration setup](../../INTEGRATIONS.md) for the optional grant settings, generic sources and existing installations.
+
 ## Optional inbox capture
 
 [Quick Capture](INBOX.md) is live for the authorized owner in the hosted deployment. A new private Telegram message beginning with `Save:` saves one sticky for review. This path has its own grant and accepts no task edits or bookings. A new sticky changes the workspace revision, so an outstanding proposal may need fresh review. Self-hosted builds require separate setup.
@@ -12,7 +14,7 @@ The owner verified task creation through Telegram and the hosted review screen. 
 
 `project-review.sql` adds a separate project summary to an installation that already has `schema.sql`. The broker sends the grant token in the body of a POST request to `/rest/v1/rpc/workwindow_project_review`. Keep `ww_approval` outside the Data API’s exposed schemas. The public function runs with the caller’s privileges.
 
-For the requested Chicago date, the summary includes up to ten open tasks and twenty-four project bookings, with counts for omitted entries. A booked task retains its deadline, blocker and dependencies. Among otherwise actionable tasks, work whose window has opened ranks ahead of work with a future start. The planner reads workspace data. Drafting a schedule leaves calendar booking to the owner.
+For the requested date in the grant’s configured time zone, the summary includes up to ten open tasks and twenty-four project bookings, with counts for omitted entries. A booked task retains its deadline, blocker and dependencies. Among otherwise actionable tasks, work whose window has opened ranks ahead of work with a future start. The planner reads workspace data. Drafting a schedule leaves calendar booking to the owner.
 
 On November 24, the owner verified that the hosted assistant could recommend a first step and draft a two-hour plan in Telegram. The exchange created no task proposals or approvals. [Planner implementation](https://github.com/acanave/WorkWindow/pull/16)
 

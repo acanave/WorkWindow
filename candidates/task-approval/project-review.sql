@@ -7,8 +7,8 @@ declare
   w public.redesigned_workspaces%rowtype;
   project_name text;
   matches integer;
-  day_requested date := coalesce(review_day, (now() at time zone 'America/Chicago')::date);
-  today date := (now() at time zone 'America/Chicago')::date;
+  day_requested date;
+  today date;
   source_name text;
   result jsonb;
 begin
@@ -23,6 +23,8 @@ begin
        on lower(u.email) = a.email where u.id = g.owner_id) then
     raise exception 'access_denied';
   end if;
+  today := (now() at time zone g.time_zone)::date;
+  day_requested := coalesce(review_day, today);
   select * into w from public.redesigned_workspaces where user_id = g.owner_id;
   if w.state->>'format' is distinct from 'workwindow-redesigned'
      or w.state->'version' is distinct from '4'::jsonb
@@ -98,7 +100,7 @@ begin
         then w.state->'taskMeta'->(t.id)->>'project' else e->>'project' end)=project_name
   )
   select jsonb_build_object('version',1,'projectId',g.project_id,'project',left(project_name,120),
-    'revision',w.revision,'day',day_requested,'timezone','America/Chicago',
+    'revision',w.revision,'day',day_requested,'timezone',g.time_zone,
     'projectDeadline',(select min(coalesce(nullif(win->>'due',''),win->>'end')) from windows
       where win->>'type'='project' and win->>'itemId'=g.project_id),
     'tasks',coalesce((select jsonb_agg(jsonb_strip_nulls(jsonb_build_object(

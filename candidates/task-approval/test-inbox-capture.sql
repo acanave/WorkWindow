@@ -29,6 +29,16 @@ set local role anon;
 select public.assert_inbox_denied(jsonb_build_object('requestKey',repeat('a',64),'text','One'),repeat('t',40),'access_denied');
 reset role;
 update ww_approval.inbox_grant set enabled=true;
+savepoint generic_capture;
+set local role anon;
+select public.assert_inbox_denied(jsonb_build_object('requestKey',repeat('a',64),'text','One','source','telegram'),repeat('t',40),'invalid_request');
+select public.workwindow_capture_inbox(jsonb_build_object('requestKey',repeat('a',64),'text','One'),repeat('t',40));
+reset role;
+do $$ begin
+  assert (select state#>>'{notes,0,capture,via}'='external' and state#>>'{notes,0,when}'='From integration' from public.redesigned_workspaces);
+end $$;
+rollback to generic_capture;
+update ww_approval.inbox_grant set source='telegram';
 create temporary table before_capture as select state,revision from public.redesigned_workspaces;
 set local role anon;
 do $$
