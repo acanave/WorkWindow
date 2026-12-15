@@ -3,7 +3,8 @@ import AxeBuilder from '@axe-core/playwright'
 
 test('case study fits mobile and desktop and separates the three sample operations', async ({ page }) => {
   await page.goto('/showcase/index.html')
-  await expect(page.getByRole('heading', { level: 1 })).toContainText('Making time')
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('From a message to a finished project.')
+  await expect(page.getByRole('heading', { name: 'Every shift is covered. Everyone has the schedule.' })).toBeVisible()
   await expect(page.getByRole('img')).toHaveJSProperty('complete', true)
   expect(await page.getByRole('img').evaluate((image) => image.naturalWidth)).toBeGreaterThan(0)
   for (const width of [1440, 800, 390, 320]) {

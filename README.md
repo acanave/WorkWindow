@@ -94,9 +94,11 @@ WorkWindow is designed for personal planning on desktop. Narrow screens support 
 
 ## Built with WorkWindow
 
-[![Engineering case study — From a message to a sticky note](docs/art/case-study.svg)](https://acanave.github.io/WorkWindow/)
+[![Engineering case study — From a message to a finished project](docs/art/case-study.svg)](https://acanave.github.io/WorkWindow/)
 
-I connected my own deployment to an OpenClaw assistant on AWS. From Telegram I can save a thought, ask for a two-hour plan or propose a task change that I review in WorkWindow. The private assistant is separate from the standard install.
+**“Can you get the volunteer schedule out by Friday?”**
+
+I capture the request in Telegram, reserve an hour in WorkWindow on Wednesday and send the schedule on Friday. See how I connected a private OpenClaw assistant on AWS to help me plan the work. The standard app runs independently.
 
 **[Explore the case study ↗](https://acanave.github.io/WorkWindow/)** · [View the source](showcase/) · [Build your own integration](INTEGRATIONS.md)
 

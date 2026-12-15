@@ -1,13 +1,22 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 176" width="1200" height="176" role="img" aria-labelledby="title">
-<title id="title">Engineering case study — From a Telegram message to a WorkWindow sticky</title>
+<title id="title">Engineering case study — From a message to a finished project</title>
 <rect width="1200" height="176" rx="20" fill="#102c40"/>
 <g font-family="Arial, Helvetica, sans-serif">
 <text x="42" y="54" font-size="18" font-weight="bold" letter-spacing="3" fill="#72e4d0">ENGINEERING CASE STUDY</text>
-<text x="40" y="115" font-family="Georgia, serif" font-size="39" fill="#fff">From a message to a sticky note</text>
-<g transform="translate(720 51)">
-<path d="M0 16Q0 0 16 0H95Q111 0 111 16V48Q111 64 95 64H40L17 80V64Q0 64 0 48Z" fill="#c8e6ff"/>
-<path d="M21 23h65M21 40h40" stroke="#24528c" stroke-width="6" stroke-linecap="round"/>
-<path d="M128 34h93" stroke="#74e3d2" stroke-dasharray="5 7" stroke-width="3"/>
-<g transform="translate(238 -4) rotate(-6 43 43)"><path d="M0 0h86v64L64 86H0z" fill="#ffe6a0"/><path d="M64 86V64h22" fill="#c78d34"/><path d="M17 24h51M17 41h34" stroke="#876128" stroke-width="5" stroke-linecap="round"/></g>
-<path d="M394 55l35-35m-31 0h31v31" fill="none" stroke="white" stroke-width="5" stroke-linecap="round"/>
+<text x="40" y="115" font-family="Georgia, serif" font-size="37" fill="#fff">From a message to a <tspan fill="#ffe6a0">finished project</tspan></text>
+<g transform="translate(694 88)" stroke-linecap="round" stroke-linejoin="round">
+<path d="M14-31H76Q90-31 90-17V11Q90 25 76 25H34L14 41V25Q0 25 0 11V-17Q0-31 14-31Z" fill="#c8e6ff"/>
+<path d="M19-11h52M19 5h30" stroke="#24528c" stroke-width="5"/>
+<path d="M104 0h39M249 0h39" stroke="#74e3d2" stroke-dasharray="2 10" stroke-width="4"/>
+<g transform="translate(195 0)">
+<rect x="-39" y="-34" width="78" height="70" rx="10" fill="#ffe6a0"/>
+<path d="M-39-13H39" stroke="#bd8330" stroke-width="4"/>
+<path d="M-20-40v13M20-40v13" stroke="#fff2ce" stroke-width="7"/>
+<path d="M-23 2h15M-23 18h31" stroke="#bd8330" stroke-width="6"/>
+<rect x="5" y="-3" width="22" height="10" rx="4" fill="#694711"/>
+</g>
+<circle cx="338" cy="0" r="37" fill="#72e4d0"/>
+<path d="M320 0l12 12 24-26" fill="none" stroke="#102c40" stroke-width="8"/>
+<path d="M368-32l8-9m0 21 12-5m-33-14 3-11" stroke="#ffe6a0" stroke-width="4"/>
+<path d="M420 18l35-35m-31 0h31v31" fill="none" stroke="white" stroke-width="5"/>
 </g></g></svg>

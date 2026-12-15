@@ -5,9 +5,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta
       name="description"
-      content="How Alberto Canaveral connected an open-source planner to a private Telegram assistant on AWS while keeping the application independent."
+      content="Follow a volunteer schedule from the first Telegram message to Friday’s handoff. See how Alberto Canaveral connected WorkWindow to OpenClaw on AWS."
     />
-    <title>WorkWindow · An engineering case study by Alberto Canaveral</title>
+    <title>From a message to a finished project · WorkWindow by Alberto Canaveral</title>
     <link rel="stylesheet" href="style.css" />
   </head>
   <body>
@@ -25,10 +25,10 @@
       <section class="hero wrap">
         <div>
           <p class="eyebrow">Engineering case study &nbsp; / &nbsp; 01</p>
-          <h1>Making time for the work <em>before</em> it’s due.</h1>
+          <h1>From a message to a <em>finished project.</em></h1>
           <p class="intro">
-            I built WorkWindow to give a deadline a place on my calendar. Then I connected a private assistant so I
-            could capture a thought while I was away from my desk.
+            “Can you get the volunteer schedule out by Friday?” I know when it’s due. The harder question is when I’ll
+            do the work.
           </p>
           <p class="by">Alberto Canaveral <span>·</span> Application design &amp; cloud integration</p>
         </div>
@@ -40,7 +40,10 @@
             <div class="book">Draft<br /><b>2–3 PM</b></div>
             <div class="due">Due<br /><b>Fri</b></div>
           </div>
-          <p>Due Friday. Available Tuesday through Friday. One hour booked on Wednesday.</p>
+          <p>
+            I can start Tuesday. I book Wednesday from 2 to 3 p.m. to draft the schedule. That leaves Thursday to fill
+            any gaps.
+          </p>
         </figure>
       </section>
       <section class="paper">
@@ -48,12 +51,12 @@
           <div class="row">
             <div>
               <p class="eyebrow">01 / The application</p>
-              <h2>A planner you can run yourself.</h2>
+              <h2>Finding the hour to do the work.</h2>
             </div>
             <p>
-              Start with an empty browser workspace. Break down a project, choose a window for each task and reserve
-              time when you know your schedule. The React app works locally without sign-in. I added Supabase for my own
-              cross-device use.
+              In this example, I need to confirm availability, draft the schedule and send it out. WorkWindow shows me
+              which days I can work on each task. If Wednesday fills up, I can move the draft to Thursday and keep
+              Friday’s deadline.
             </p>
           </div>
           <figure class="screen">
@@ -67,6 +70,10 @@
               Dashboard with fictional data <a href="../docs/screenshots/calendar-overview.png">View calendar ↗</a>
             </figcaption>
           </figure>
+          <p class="note">
+            You can run the planner locally without signing in. I added Supabase to sync my devices and connected a
+            private assistant so I can get started from my phone.
+          </p>
         </div>
       </section>
       <section id="system" class="wrap">
@@ -107,31 +114,31 @@
         <div class="wrap">
           <p class="eyebrow">03 / Interaction design</p>
           <h2>One chat, three permissions.</h2>
-          <p class="lead">Choose a sample request to see what changes. These examples run entirely on this page.</p>
+          <p class="lead">Try each step in the volunteer schedule example. These samples run entirely on this page.</p>
           <fieldset class="demo">
             <legend class="sr">Sample request</legend>
             <input type="radio" name="demo" id="capture" checked /><label for="capture">Save a note</label>
-            <input type="radio" name="demo" id="plan" /><label for="plan">Plan time</label>
             <input type="radio" name="demo" id="propose" /><label for="propose">Propose a task</label>
+            <input type="radio" name="demo" id="plan" /><label for="plan">Plan time</label>
             <article id="sticky">
-              <blockquote>Save: Ask the volunteers who can cover Friday.</blockquote>
+              <blockquote>Save: Check who can cover the last two shifts.</blockquote>
               <div>
                 <small>One sticky</small>
                 <h3>Capture now. Decide later.</h3>
                 <p>
-                  The explicit prefix saves the text without a model call. Friday stays part of the note. If Telegram
-                  redelivers the same message, the existing receipt prevents a duplicate.
+                  The Save prefix puts the note in my inbox without a model call. If Telegram redelivers the same
+                  message, the existing receipt prevents a duplicate.
                 </p>
               </div>
             </article>
             <article id="read">
-              <blockquote>I have two hours before lunch. What can I finish around my check-in?</blockquote>
+              <blockquote>I have two hours on Wednesday afternoon. When can I draft the schedule?</blockquote>
               <div>
                 <small>Read only</small>
                 <h3>A draft stays in chat.</h3>
                 <p>
-                  The assistant gets a limited summary of one project. It can suggest an hour to draft the schedule and
-                  flag a visible conflict. I choose whether to book that time.
+                  The assistant reads a limited summary of one project and suggests a free hour. I check my calendar and
+                  book 2 to 3 p.m. in WorkWindow.
                 </p>
               </div>
             </article>
@@ -147,6 +154,14 @@
               </div>
             </article>
           </fieldset>
+          <div class="outcome">
+            <small>Friday / Project complete</small>
+            <h3>Every shift is covered. Everyone has the schedule.</h3>
+            <p>
+              In this example, I confirm the last two shifts on Thursday. On Friday I email the schedule to the
+              volunteers and mark the final task done in WorkWindow.
+            </p>
+          </div>
         </div>
       </section>
       <section id="evidence" class="wrap">

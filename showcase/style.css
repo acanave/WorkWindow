@@ -258,6 +258,22 @@ footer {
   border-left: 4px solid var(--gold);
   padding-left: 16px;
 }
+.screen + .note {
+  margin-top: 28px;
+}
+.outcome {
+  margin-top: 40px;
+  padding: 24px clamp(18px, 3vw, 36px);
+  border-radius: 14px;
+  background: #d9f5ea;
+  color: var(--ink);
+}
+.outcome small {
+  color: var(--teal);
+}
+.outcome h3 {
+  margin: 8px 0;
+}
 .dark {
   background: var(--ink);
   color: white;
