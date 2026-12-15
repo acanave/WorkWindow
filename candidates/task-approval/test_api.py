@@ -68,8 +68,8 @@ class ApprovalAPI(unittest.TestCase):
             "delete from public.allowed_auth_emails; "
             "insert into public.allowed_auth_emails values ('owner@example.invalid'); "
             f"insert into public.redesigned_workspaces values ('{OWNER}', '{json.dumps(workspace)}',1,now()); "
-            "insert into ww_approval.grant_config(owner_id,project_id,token_hash,enabled,expires_at) values "
-            f"('{OWNER}','project-1',sha256(convert_to('{TOKEN}','UTF8')),true,now()+interval '1 hour');")
+            "insert into ww_approval.grant_config(owner_id,project_id,token_hash,enabled,expires_at,time_zone) values "
+            f"('{OWNER}','project-1',sha256(convert_to('{TOKEN}','UTF8')),true,now()+interval '1 hour','America/Chicago');")
 
     def prepare(self, body=None):
         code, result = api('prepare', body or request(), token=TOKEN)

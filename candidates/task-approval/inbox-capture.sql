@@ -1,10 +1,12 @@
--- Optional, inactive migration. No grants are provisioned here.
+-- Optional fresh install. No grants are provisioned here.
 -- Apply only after schema.sql. The existing task token cannot capture notes.
 begin;
 create table ww_approval.inbox_grant (
   singleton boolean primary key default true check (singleton),
   owner_id uuid not null references auth.users(id),
   project_id text not null,
+  -- Trusted provenance, never accepted in the incoming payload.
+  source text not null default 'external' check (source in ('external','telegram')),
   -- Bind consent to the exact parent grant. Rotation requires fresh consent.
   parent_hash bytea not null check (octet_length(parent_hash) = 32),
   capture_hash bytea not null check (octet_length(capture_hash) = 32 and capture_hash <> parent_hash),
@@ -96,8 +98,8 @@ begin
     values(g.owner_id,g.project_id,body->>'requestKey',content_hash_value,gen_random_uuid(),stamp)
     returning * into receipt;
   note := jsonb_build_object('id',receipt.note_id,'text',body->>'text','project',project_name,
-    'projectId',g.project_id,'when','From Telegram',
-    'capture',jsonb_build_object('via','telegram','at',stamp,'reviewed',false));
+    'projectId',g.project_id,'when',case c.source when 'telegram' then 'From Telegram' else 'From integration' end,
+    'capture',jsonb_build_object('via',c.source,'at',stamp,'reviewed',false));
   update public.redesigned_workspaces
     set state=jsonb_set(w.state,'{notes}',jsonb_build_array(note)||(w.state->'notes')),revision=w.revision+1
     where user_id=g.owner_id;

@@ -1,3 +1,4 @@
+import { captureLabel } from './captureSources'
 import { validDate as day } from './effort'
 import { FORMAT, migrateWorkspace, workspaceContent } from './model'
 import { bookingKey, minutes, normalizedName } from './planning'
@@ -49,7 +50,7 @@ function validateFields(row) {
   if (row.capture != null) {
     const { via, reviewed, at } = row.capture
     check(
-      via === 'telegram' &&
+      captureLabel(via) !== undefined &&
         typeof reviewed === 'boolean' &&
         text(at) &&
         day(at.slice(0, 10)) &&

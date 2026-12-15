@@ -405,6 +405,24 @@ describe('Inbox review and deadlines', () => {
   }
   const others = [1, 2, 3].map((i) => ({ id: 'n' + i, text: 'Ordinary sticky ' + i }))
   const review = (label) => fireEvent.click(within(q('.wd-note')).getByRole('button', { name: label }))
+  it('reviews an external note alongside legacy captures without mislabeling the group', () => {
+    const external = {
+      ...incoming,
+      id: 'another',
+      when: 'From integration',
+      capture: { ...incoming.capture, via: 'external' },
+    }
+    seed({ projects: [project], notes: [external, incoming] })
+    expect(q('.wd-backlog .wd-subtitle').textContent).toBe('2 notes to review')
+    expect(q('.wd-note-tag').textContent).toContain('External')
+    review('Make task')
+    expect(latest().workItems.at(-1).capture).toMatchObject({ via: 'external', reviewed: true })
+    expect(q('.wd-backlog .wd-subtitle').textContent).toContain('1 from Telegram')
+    fireEvent.click(q('.ww-toast button'))
+    expect(latest().notes).toEqual([external, incoming])
+    seed({ projects: [project], notes: [external] })
+    expect(q('.wd-backlog .wd-subtitle').textContent).toBe('1 note to review')
+  })
   it.each(['Add to today', 'Make task', 'Keep sticky', 'Dismiss'])(
     'prioritizes a plain message, supports %s and undoes it once',
     (label) => {

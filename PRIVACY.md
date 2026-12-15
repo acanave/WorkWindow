@@ -12,6 +12,8 @@ The hosted application uses cloud sync. Browser storage is not a substitute for 
 
 Workspace content includes sticky notes, task/project titles and notes, reminders, dates, effort estimates, dated time logs, calendar bookings, blockers, and workflow state. View preferences and unfinished Quick Capture drafts stay on the device and can be included in exported backups. Migrated workspaces retain original legacy records. Supabase handles the sign-in email and authentication session; hosting and authentication providers may retain operational logs under their own policies.
 
+Optional integrations can send a note and a repeat-delivery key to the connected workspace. The operator configures the source label. Check the sending service’s retention policy before connecting it.
+
 When you send `Save:` in the authorized private Telegram chat, Telegram handles the message and the bot passes the note text and an opaque request key to WorkWindow. Quick Capture uses no language model. The sticky becomes part of the cloud workspace and can appear in the device cache and exported backups.
 
 A separate receipt records the owner, project, request key, a hash of the text, note ID, and capture time. WorkWindow keeps these receipts to recognize retries. They have no automatic expiry and are excluded from workspace exports. Dismissing a sticky leaves the receipt and the original Telegram conversation in place.

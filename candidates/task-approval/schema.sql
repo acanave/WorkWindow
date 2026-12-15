@@ -1,4 +1,4 @@
--- INACTIVE candidate. Never applied by app startup, build, or CI to a hosted database.
+-- Optional fresh install. App startup and builds never install this schema.
 -- Requires the existing personal-access.sql and redesigned-workspaces.sql schemas.
 begin;
 create schema ww_approval;
@@ -7,6 +7,8 @@ create table ww_approval.grant_config (
   singleton boolean primary key default true check (singleton),
   owner_id uuid not null references auth.users(id),
   project_id text not null,
+  -- A trusted deployment setting determines calendar days, never the caller.
+  time_zone text not null default 'UTC' check (time_zone <> '' and timezone(time_zone, timestamptz '2000-01-01 00:00:00+00') is not null),
   token_hash bytea not null check (octet_length(token_hash) = 32),
   enabled boolean not null default false,
   expires_at timestamptz not null
@@ -110,7 +112,7 @@ begin
   if jsonb_typeof(project->'title') is distinct from 'string' or length(btrim(project->>'title')) = 0 then raise exception 'invalid_project'; end if;
   select count(*) into total from jsonb_array_elements(w.state->'projects') v where v->>'title' = project->>'title';
   if total <> 1 then raise exception 'project_not_unique'; end if;
-  day_start := date_trunc('day', stamp at time zone 'America/Chicago') at time zone 'America/Chicago';
+  day_start := date_trunc('day', stamp at time zone g.time_zone) at time zone g.time_zone;
 
   if action = 'prepare' then
     if (body - array['requestKey','operation','projectId','taskId','patch']) <> '{}'::jsonb

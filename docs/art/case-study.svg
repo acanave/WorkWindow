@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 176" width="1200" height="176" role="img" aria-labelledby="title">
+<title id="title">Engineering case study — From a Telegram message to a WorkWindow sticky</title>
+<rect width="1200" height="176" rx="20" fill="#102c40"/>
+<g font-family="Arial, Helvetica, sans-serif">
+<text x="42" y="54" font-size="18" font-weight="bold" letter-spacing="3" fill="#72e4d0">ENGINEERING CASE STUDY</text>
+<text x="40" y="115" font-family="Georgia, serif" font-size="39" fill="#fff">From a message to a sticky note</text>
+<g transform="translate(720 51)">
+<path d="M0 16Q0 0 16 0H95Q111 0 111 16V48Q111 64 95 64H40L17 80V64Q0 64 0 48Z" fill="#c8e6ff"/>
+<path d="M21 23h65M21 40h40" stroke="#24528c" stroke-width="6" stroke-linecap="round"/>
+<path d="M128 34h93" stroke="#74e3d2" stroke-dasharray="5 7" stroke-width="3"/>
+<g transform="translate(238 -4) rotate(-6 43 43)"><path d="M0 0h86v64L64 86H0z" fill="#ffe6a0"/><path d="M64 86V64h22" fill="#c78d34"/><path d="M17 24h51M17 41h34" stroke="#876128" stroke-width="5" stroke-linecap="round"/></g>
+<path d="M394 55l35-35m-31 0h31v31" fill="none" stroke="white" stroke-width="5" stroke-linecap="round"/>
+</g></g></svg>

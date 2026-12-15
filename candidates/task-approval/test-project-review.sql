@@ -9,6 +9,18 @@ do $$ begin
   assert not has_function_privilege('authenticated','ww_approval.review_project(text,date)','EXECUTE');
   assert not has_table_privilege('anon','public.redesigned_workspaces','SELECT');
 end $$;
+savepoint configured_zone;
+update ww_approval.grant_config set time_zone=default;
+do $$ declare s jsonb; begin
+  s:=public.workwindow_project_review('synthetic-broker-token-never-use-in-production');
+  assert s->>'timezone'='UTC' and s->>'day'=(now() at time zone 'UTC')::date::text;
+end $$;
+update ww_approval.grant_config set time_zone='Asia/Tokyo';
+do $$ declare s jsonb; begin
+  s:=public.workwindow_project_review('synthetic-broker-token-never-use-in-production');
+  assert s->>'timezone'='Asia/Tokyo' and s->>'day'=(now() at time zone 'Asia/Tokyo')::date::text;
+end $$;
+rollback to configured_zone;
 update public.redesigned_workspaces set revision=revision+1,
   state = state || '{
     "projects":[{"id":"project-1","title":"Fake project"},{"id":"project-2","title":"Foreign project"}],

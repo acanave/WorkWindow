@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      name="description"
+      content="How Alberto Canaveral connected an open-source planner to a private Telegram assistant on AWS while keeping the application independent."
+    />
+    <title>WorkWindow · An engineering case study by Alberto Canaveral</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <a class="skip" href="#story">Skip to case study</a>
+    <header>
+      <nav class="wrap" aria-label="Main">
+        <a class="brand" href="#story"><i aria-hidden="true"></i>WorkWindow</a>
+        <div>
+          <a href="#system">Architecture</a><a href="#evidence">Testing</a
+          ><a href="https://github.com/acanave/WorkWindow">GitHub ↗</a>
+        </div>
+      </nav>
+    </header>
+    <main id="story">
+      <section class="hero wrap">
+        <div>
+          <p class="eyebrow">Engineering case study &nbsp; / &nbsp; 01</p>
+          <h1>Making time for the work <em>before</em> it’s due.</h1>
+          <p class="intro">
+            I built WorkWindow to give a deadline a place on my calendar. Then I connected a private assistant so I
+            could capture a thought while I was away from my desk.
+          </p>
+          <p class="by">Alberto Canaveral <span>·</span> Application design &amp; cloud integration</p>
+        </div>
+        <figure class="sheet">
+          <figcaption><span>Volunteer schedule</span> <small>01 / WEEK</small></figcaption>
+          <div class="days" aria-hidden="true">
+            <span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span>
+            <div class="range">Work window</div>
+            <div class="book">Draft<br /><b>2–3 PM</b></div>
+            <div class="due">Due<br /><b>Fri</b></div>
+          </div>
+          <p>Due Friday. Available Tuesday through Friday. One hour booked on Wednesday.</p>
+        </figure>
+      </section>
+      <section class="paper">
+        <div class="wrap">
+          <div class="row">
+            <div>
+              <p class="eyebrow">01 / The application</p>
+              <h2>A planner you can run yourself.</h2>
+            </div>
+            <p>
+              Start with an empty browser workspace. Break down a project, choose a window for each task and reserve
+              time when you know your schedule. The React app works locally without sign-in. I added Supabase for my own
+              cross-device use.
+            </p>
+          </div>
+          <figure class="screen">
+            <img
+              src="../docs/screenshots/dashboard-overview.png"
+              alt="WorkWindow dashboard with a sample day, project tasks and a sticky inbox"
+              width="1600"
+              height="980"
+            />
+            <figcaption>
+              Dashboard with fictional data <a href="../docs/screenshots/calendar-overview.png">View calendar ↗</a>
+            </figcaption>
+          </figure>
+        </div>
+      </section>
+      <section id="system" class="wrap">
+        <p class="eyebrow">02 / Architecture</p>
+        <h2>Where the assistant fits.</h2>
+        <p class="lead">
+          I kept the messaging service outside the planner. A request crosses three boundaries before it reaches the
+          workspace.
+        </p>
+        <ol class="path">
+          <li>
+            <small>01 / Channel</small>
+            <h3>Telegram</h3>
+            <p>I send a private message from my phone.</p>
+          </li>
+          <li>
+            <small>02 / Adapter</small>
+            <h3>OpenClaw on AWS</h3>
+            <p>A containerized gateway checks the sender and routes the request to an allowed operation.</p>
+          </li>
+          <li>
+            <small>03 / Data</small>
+            <h3>Supabase</h3>
+            <p>Postgres checks the grant, project, and request. It records a receipt alongside a successful write.</p>
+          </li>
+          <li>
+            <small>04 / Review</small>
+            <h3>WorkWindow</h3>
+            <p>The browser shows incoming notes and lets me review proposed changes before they become tasks.</p>
+          </li>
+        </ol>
+        <p class="note">
+          I host the browser app on Vercel. Only the connected deployment uses this route. The local planner reads and
+          writes browser storage directly.
+        </p>
+      </section>
+      <section class="dark">
+        <div class="wrap">
+          <p class="eyebrow">03 / Interaction design</p>
+          <h2>One chat, three permissions.</h2>
+          <p class="lead">Choose a sample request to see what changes. These examples run entirely on this page.</p>
+          <fieldset class="demo">
+            <legend class="sr">Sample request</legend>
+            <input type="radio" name="demo" id="capture" checked /><label for="capture">Save a note</label>
+            <input type="radio" name="demo" id="plan" /><label for="plan">Plan time</label>
+            <input type="radio" name="demo" id="propose" /><label for="propose">Propose a task</label>
+            <article id="sticky">
+              <blockquote>Save: Ask the volunteers who can cover Friday.</blockquote>
+              <div>
+                <small>One sticky</small>
+                <h3>Capture now. Decide later.</h3>
+                <p>
+                  The explicit prefix saves the text without a model call. Friday stays part of the note. If Telegram
+                  redelivers the same message, the existing receipt prevents a duplicate.
+                </p>
+              </div>
+            </article>
+            <article id="read">
+              <blockquote>I have two hours before lunch. What can I finish around my check-in?</blockquote>
+              <div>
+                <small>Read only</small>
+                <h3>A draft stays in chat.</h3>
+                <p>
+                  The assistant gets a limited summary of one project. It can suggest an hour to draft the schedule and
+                  flag a visible conflict. I choose whether to book that time.
+                </p>
+              </div>
+            </article>
+            <article id="write">
+              <blockquote>Add a task to draft the volunteer schedule.</blockquote>
+              <div>
+                <small>Approval required</small>
+                <h3>I review the exact change.</h3>
+                <p>
+                  I open a signed-in review page and approve or cancel. A changed workspace or an expired ten-minute
+                  proposal requires a new review. Repeating an approval cannot create another task.
+                </p>
+              </div>
+            </article>
+          </fieldset>
+        </div>
+      </section>
+      <section id="evidence" class="wrap">
+        <p class="eyebrow">04 / Operations</p>
+        <h2>What I tested before release.</h2>
+        <div class="proof">
+          <h3>Can the planner stand alone?</h3>
+          <p>
+            I built the app without cloud settings and tested local storage and recovery. The v0.1.0 checkpoint passed
+            152 unit tests and five browser tests.
+            <a href="https://github.com/acanave/WorkWindow/actions/runs/49406246709">Inspect the CI run ↗</a>
+          </p>
+        </div>
+        <div class="proof">
+          <h3>What happens when a reply is lost?</h3>
+          <p>
+            I tested a lost acknowledgement and redelivery against an isolated database. The note and its receipt commit
+            together. A retry can confirm the original save even after I move the note to my board.
+          </p>
+        </div>
+        <div class="proof">
+          <h3>What did a failed rollout teach me?</h3>
+          <p>
+            The gateway answered a health check while an integration was unavailable. I rolled back, corrected file
+            ownership and rehearsed two isolated starts. I now check that the plugin loaded and both messaging
+            connections started, then verify a denied save and one successful capture.
+          </p>
+        </div>
+        <div class="proof">
+          <h3>Can the two workloads coexist?</h3>
+          <p>
+            A separate job digest reserves time on the same gateway. Chat requests can pause during that interval. A
+            direct save still worked, and the scheduled digest delivered. The next improvement is a clearer reply when
+            chat is busy.
+          </p>
+        </div>
+      </section>
+    </main>
+    <footer>
+      <div class="wrap">
+        <div>
+          <strong>WorkWindow</strong>
+          <p>Built by <a href="https://github.com/acanave">Alberto Canaveral</a></p>
+        </div>
+        <a href="https://github.com/acanave/WorkWindow#run-locally">Run the app ↗</a>
+        <a href="https://github.com/acanave/WorkWindow/releases/tag/v0.1.0">Release v0.1.0 ↗</a>
+      </div>
+    </footer>
+  </body>
+</html>

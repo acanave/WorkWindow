@@ -1,0 +1,49 @@
+name: WorkWindow case study
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'showcase/**'
+      - 'docs/screenshots/dashboard-overview.png'
+      - 'docs/screenshots/calendar-overview.png'
+      - '.github/workflows/showcase.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: workwindow-pages
+  cancel-in-progress: false
+
+jobs:
+  package:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Stage the public case study only
+        run: |
+          mkdir -p _site/screenshots
+          sed 's|../docs/screenshots/|screenshots/|g' showcase/index.html > _site/index.html
+          cp showcase/style.css _site/
+          cp docs/screenshots/{dashboard,calendar}-overview.png _site/screenshots/
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: _site
+  deploy:
+    needs: package
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.publish.outputs.page_url }}
+    steps:
+      - name: Publish the case study
+        id: publish
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

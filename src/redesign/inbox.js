@@ -1,13 +1,16 @@
+import { captureLabel } from './captureSources'
 import { projectDeadline } from './planning'
 
 // Incoming text stays inert until the owner chooses how to use it.
 export const awaitingReview = (note) =>
-  note.capture?.via === 'telegram' && note.capture.reviewed === false && !note.type
+  !!captureLabel(note.capture?.via) && note.capture.reviewed === false && !note.type
 
 export function inboxNotes(notes, expanded) {
   const pending = notes.filter(awaitingReview)
   const ordered = pending.length ? [...pending, ...notes.filter((n) => !awaitingReview(n))] : notes
-  return { count: pending.length, visible: expanded ? ordered : ordered.slice(0, 3) }
+  const sources = new Set(pending.map((note) => note.capture.via))
+  const source = sources.size === 1 && !sources.has('external') ? captureLabel(pending[0].capture.via) : null
+  return { count: pending.length, source, visible: expanded ? ordered : ordered.slice(0, 3) }
 }
 
 // A conversion moves one record. Preserve identity and provenance without
