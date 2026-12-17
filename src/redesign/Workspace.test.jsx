@@ -27,9 +27,17 @@ const deferred = () => {
 beforeEach(() => {
   localStorage.clear()
   vi.clearAllMocks()
+  harness.change = null
   harness.mounts = []
 })
 afterEach(cleanup)
+
+// React can paint the save status before the effect installs the workspace DOM and handlers.
+async function waitForWorkspace(message = 'Saved') {
+  await screen.findByText(message)
+  await waitFor(() => expect(harness.mounts).toHaveLength(1))
+}
+
 describe('workspace cloud lifecycle', () => {
   it('retains unsynced edits after reload and blocks stale drafts from overwriting remote work', async () => {
     const draft = emptyWorkspace()
@@ -37,7 +45,7 @@ describe('workspace cloud lifecycle', () => {
     localStorage.setItem(key, JSON.stringify({ state: draft, revision: 1, dirty: true }))
     harness.load.mockResolvedValue({ state: emptyWorkspace(), revision: 2 })
     render(<Workspace client={client} user={user} />)
-    await screen.findByText('Newer work was saved elsewhere — your edits are kept here')
+    await waitForWorkspace('Newer work was saved elsewhere — your edits are kept here')
     expect(harness.mounts.at(-1).notes[0].text).toBe('Keep this thought')
     act(() => harness.change({ ...draft, selected: 'draft' }))
     expect(harness.save).not.toHaveBeenCalled()
@@ -48,7 +56,7 @@ describe('workspace cloud lifecycle', () => {
     harness.load.mockResolvedValueOnce({ state: emptyWorkspace(), revision: 1 }).mockReturnValueOnce(refresh.promise)
     harness.save.mockResolvedValue(2)
     render(<Workspace client={client} user={user} />)
-    await screen.findByText('Saved')
+    await waitForWorkspace()
     act(() => window.dispatchEvent(new Event('focus')))
     await waitFor(() => expect(harness.load).toHaveBeenCalledTimes(2))
     const edited = emptyWorkspace()
@@ -71,7 +79,7 @@ describe('workspace cloud lifecycle', () => {
     harness.load.mockResolvedValue({ state: initial, revision: 1 })
     harness.save.mockResolvedValue(2)
     render(<Workspace client={client} user={user} />)
-    await screen.findByText('Saved')
+    await waitForWorkspace()
     const viewed = { ...initial, page: 'boards', boardFilter: 'Test', selected: 'test' }
     await act(async () => harness.change(viewed))
     await act(async () => harness.change(structuredClone(viewed)))
@@ -88,7 +96,7 @@ describe('workspace cloud lifecycle', () => {
     harness.load.mockResolvedValue({ state: emptyWorkspace(), revision: 1 })
     harness.save.mockReturnValue(save.promise)
     render(<Workspace client={client} user={user} />)
-    await screen.findByText('Saved')
+    await waitForWorkspace()
     const edited = { ...emptyWorkspace(), notes: [{ id: 'edit', text: 'A change' }] }
     act(() => harness.change(edited))
     act(() => harness.change({ ...edited, page: 'calendar' }))
@@ -145,7 +153,7 @@ it('re-checks for a new editor before applying a slow refresh', async () => {
   const refresh = deferred()
   harness.load.mockResolvedValueOnce({ state: emptyWorkspace(), revision: 1 }).mockReturnValueOnce(refresh.promise)
   const { container } = render(<Workspace client={client} user={user} />)
-  await screen.findByText('Saved')
+  await waitForWorkspace()
   act(() => window.dispatchEvent(new Event('focus')))
   expect(harness.load).toHaveBeenCalledTimes(2)
   const dialog = document.createElement('dialog')
@@ -158,7 +166,7 @@ it('re-checks for a new editor before applying a slow refresh', async () => {
 it('protects a different tab’s draft from navigation and local changes', async () => {
   harness.load.mockResolvedValue({ state: emptyWorkspace(), revision: 1 })
   render(<Workspace client={client} user={user} />)
-  await screen.findByText('Saved')
+  await waitForWorkspace()
   const other = unsynced()
   act(() => harness.change({ ...emptyWorkspace(), page: 'calendar' }))
   act(() => harness.change({ ...emptyWorkspace(), notes: [{ id: 'other', text: 'New' }] }))
@@ -169,7 +177,7 @@ it('protects a different tab’s draft from navigation and local changes', async
 it('keeps capture edits on device without advancing the cloud revision', async () => {
   harness.load.mockResolvedValue({ state: emptyWorkspace(), revision: 1 })
   render(<Workspace client={client} user={user} />)
-  await screen.findByText('Saved')
+  await waitForWorkspace()
   act(() => harness.change({ ...emptyWorkspace(), captureDraft: { text: 'still typing', type: 'Task' } }))
   expect(harness.save).not.toHaveBeenCalled()
   expect(JSON.parse(localStorage.getItem(key)).state.captureDraft.text).toBe('still typing')
@@ -178,7 +186,7 @@ it('restores only into an empty local workspace after explicit confirmation', as
   const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValue(true)
   try {
     const { container } = render(<Workspace />)
-    await screen.findByText('Saved on this device')
+    await waitForWorkspace('Saved on this device')
     const draft = { ...emptyWorkspace(), notes: [{ id: 'n', text: 'recover me' }] }
     const drop = () =>
       act(async () => {
@@ -204,7 +212,7 @@ it('lets a completed project form refresh but preserves unsaved text on blur', a
     .mockResolvedValueOnce({ state: emptyWorkspace(), revision: 1 })
     .mockResolvedValue({ state: emptyWorkspace(), revision: 2 })
   const { container } = render(<Workspace client={client} user={user} />)
-  await screen.findByText('Saved')
+  await waitForWorkspace()
   const view = container.querySelector('.wp-view')
   view.hidden = false
   view.innerHTML = '<form class="wp-add"><input placeholder="Note"><input type="datetime-local"></form>'
@@ -245,7 +253,7 @@ it('pauses queued edits when another tab takes over during a save', async () => 
   harness.load.mockResolvedValue({ state: emptyWorkspace(), revision: 1 })
   harness.save.mockReturnValueOnce(save.promise).mockResolvedValue(3)
   render(<Workspace client={client} user={user} />)
-  await screen.findByText('Saved')
+  await waitForWorkspace()
   const initial = { ...emptyWorkspace(), workItems: [{ id: 'a', title: 'Family dinner' }] }
   const pending = { ...initial, effortLog: [{ taskId: 'a', date: '2026-12-01', minutes: 17 }] }
   act(() => harness.change(initial))
@@ -268,7 +276,7 @@ it('pauses queued edits when another tab takes over during a save', async () => 
 it('protects unsaved Quick Capture text in another tab even at the same cloud revision', async () => {
   harness.load.mockResolvedValue({ state: emptyWorkspace(), revision: 2 })
   render(<Workspace client={client} user={user} />)
-  await screen.findByText('Saved')
+  await waitForWorkspace()
   const other = JSON.stringify({
     revision: 2,
     dirty: false,
@@ -293,7 +301,7 @@ it('preserves the latest logged time and overnight reservations through a failed
   harness.load.mockResolvedValue({ state: emptyWorkspace(), revision: 8 })
   harness.save.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(9)
   render(<Workspace client={client} user={user} />)
-  await screen.findByText('Saved')
+  await waitForWorkspace()
   await act(async () => harness.change(state))
   const updated = { ...state, effortLog: [{ taskId: 'a', date: '2026-12-01', minutes: 15 }] }
   act(() => harness.change(updated))
@@ -315,7 +323,7 @@ it('receives an inbox note on focus without rewriting it or dropping the local d
     .mockResolvedValueOnce({ state: emptyWorkspace(), revision: 1 })
     .mockResolvedValueOnce({ state: { ...emptyWorkspace(), notes: [note] }, revision: 2 })
   render(<Workspace client={client} user={user} />)
-  await screen.findByText('Saved')
+  await waitForWorkspace()
   await act(async () => window.dispatchEvent(new Event('focus')))
   expect(harness.mounts.at(-1)).toMatchObject({ notes: [note], captureDraft })
   expect(JSON.parse(localStorage.getItem(key))).toMatchObject({ revision: 2, dirty: false })
