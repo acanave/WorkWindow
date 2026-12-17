@@ -1,5 +1,7 @@
 # Contributing
 
+Before opening a PR, check the [repository boundary](ARCHITECTURE.md#repository-boundary). Keep the planner independently buildable. Use fictional examples in `showcase/` to describe a personal setup. Assistant code, SQL, test fixtures and deployment instructions belong in the private OpenClaw repository.
+
 ## Local setup
 
 ```bash

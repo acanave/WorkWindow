@@ -166,7 +166,7 @@ it('protects a different tab’s draft from navigation and local changes', async
   expect(harness.save).not.toHaveBeenCalled()
   expect(screen.getByText(/another tab/)).toBeInTheDocument()
 })
-it('keeps capture edits on device without invalidating proposals', async () => {
+it('keeps capture edits on device without advancing the cloud revision', async () => {
   harness.load.mockResolvedValue({ state: emptyWorkspace(), revision: 1 })
   render(<Workspace client={client} user={user} />)
   await screen.findByText('Saved')
@@ -307,7 +307,7 @@ it('receives an inbox note on focus without rewriting it or dropping the local d
   const note = {
     id: 'inbox-1',
     text: 'Check the school calendar',
-    capture: { via: 'telegram', reviewed: false, at: '2030-06-03T09:30:00+00:00' },
+    capture: { via: 'external', reviewed: false, at: '2030-06-03T09:30:00+00:00' },
   }
   const captureDraft = { type: 'Sticky', text: 'Half written' }
   localStorage.setItem(key, JSON.stringify({ state: { ...emptyWorkspace(), captureDraft }, revision: 1, dirty: false }))

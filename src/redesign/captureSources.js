@@ -1,5 +1,4 @@
-// The source is display metadata. It never confers permission to write.
-// Keep the original Telegram identifier readable in version 4 backups.
+// Version 4 backup labels are inert data. Restoring a note never contacts its source.
 const labels = new Map([
   ['external', 'External'],
   ['telegram', 'Telegram'],
