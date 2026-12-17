@@ -13,6 +13,42 @@ const messages = {
 }
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
+const fields = ['title', 'description']
+
+function matchesChange(p) {
+  const { before, after, patch } = p
+  if (!patch || !Object.keys(patch).every((field) => fields.includes(field))) return false
+  if (p.operation === 'create') {
+    return (
+      before === null &&
+      after.status === 'Backlog' &&
+      after.title === patch.title &&
+      after.description === (patch.description ?? '')
+    )
+  }
+  return (
+    before?.id === p.taskId &&
+    before.project === p.projectTitle &&
+    before.status === after.status &&
+    fields.every(
+      (field) =>
+        typeof before[field] === 'string' &&
+        after[field] === (Object.hasOwn(patch, field) ? patch[field] : before[field]),
+    ) &&
+    fields.some((field) => before[field] !== after[field])
+  )
+}
+
+function matchesReceipt({ proposal, digest }, receipt) {
+  return (
+    receipt?.status === 'committed' &&
+    receipt.id === proposal.id &&
+    receipt.taskId === proposal.taskId &&
+    receipt.digest === digest &&
+    receipt.revision === proposal.expectedRevision + 1
+  )
+}
+
 function validRecord(data, id, ownerId) {
   const p = data?.proposal
   return (
@@ -32,7 +68,58 @@ function validRecord(data, id, ownerId) {
     typeof p.after?.title === 'string' &&
     typeof p.after?.description === 'string' &&
     typeof p.after?.status === 'string' &&
-    (p.operation === 'create' ? p.before === null : p.before?.id === p.taskId)
+    Number.isSafeInteger(p.expectedRevision) &&
+    matchesChange(p) &&
+    (data.status === 'committed' ? matchesReceipt(data, data.receipt) : data.receipt == null)
+  )
+}
+
+function TaskChange({ proposal }) {
+  const { before, after } = proposal
+  const titleChanged = before && before.title !== after.title
+  return (
+    <>
+      <div className="approval-context">
+        <span dir="auto">{proposal.projectTitle}</span>
+        <span>{after.status}</span>
+      </div>
+      {!titleChanged && <h2 dir="auto">{after.title}</h2>}
+      {!before && (
+        <p className="approval-value" dir="auto">
+          {after.description || <em>No description</em>}
+        </p>
+      )}
+      {before &&
+        fields.map(
+          (field) =>
+            before[field] !== after[field] && (
+              <section className="approval-change" key={field}>
+                <h2>{field === 'title' ? 'Title' : 'Description'}</h2>
+                <dl>
+                  <dt>Before</dt>
+                  <dd dir="auto">{before[field] || <em>Empty</em>}</dd>
+                  <dt>After</dt>
+                  <dd dir="auto">{after[field] || <em>Empty (cleared)</em>}</dd>
+                </dl>
+              </section>
+            ),
+        )}
+      <details>
+        <summary>Task details</summary>
+        <dl>
+          <dt>Project ID</dt>
+          <dd>{proposal.projectId}</dd>
+          <dt>Task ID</dt>
+          <dd>{proposal.taskId}</dd>
+          {before && before.description === after.description && (
+            <>
+              <dt>Description (unchanged)</dt>
+              <dd dir="auto">{after.description || <em>Empty</em>}</dd>
+            </>
+          )}
+        </dl>
+      </details>
+    </>
   )
 }
 
@@ -106,15 +193,12 @@ export default function ApprovalScreen({ client, user, proposalId, onSignOut }) 
         })
         .abortSignal(controller.signal)
       if (error) throw error
-      if (data?.id !== record.proposal.id || !['committed', 'cancelled'].includes(data.status))
-        throw new Error('invalid_receipt')
+      const cancelled = action === 'cancel' && data?.id === record.proposal.id && data.status === 'cancelled'
+      if (!cancelled && !matchesReceipt(record, data)) throw new Error('invalid_receipt')
       if (generation.current === current) setRecord({ ...record, status: data.status, receipt: data })
     } catch (error) {
       if (generation.current === current)
-        setProblem(
-          messages[error.message] ||
-            'The result is uncertain. Check status before trying again; do not create another proposal.',
-        )
+        setProblem(messages[error.message] || 'The result is uncertain. Check status before trying again.')
     } finally {
       clearTimeout(timer)
       if (generation.current === current) {
@@ -125,83 +209,62 @@ export default function ApprovalScreen({ client, user, proposalId, onSignOut }) 
   }
 
   const p = record?.proposal
-  const expired = record?.status === 'expired' || (p && now >= Date.parse(p.expiresAt))
-  const pending = record?.status === 'pending'
+  const expired = record?.status === 'expired' || (record?.status === 'pending' && now >= Date.parse(p.expiresAt))
+  const pending = record?.status === 'pending' && !expired
+  const heading = p ? (p.operation === 'create' ? 'Create task' : 'Update task') : 'Review task change'
+  const committed = record?.status === 'committed'
   return (
     <main className="approval-page">
-      <section className="approval-card" aria-labelledby="approval-heading">
-        <p className="approval-brand">WorkWindow</p>
-        <h1 id="approval-heading">Review task change</h1>
-        <p>Nothing changes until you approve the exact proposal below.</p>
-        {busy && <p role="status">Checking…</p>}
-        {problem && <p role="alert">{problem}</p>}
-        {p && (
-          <>
-            <h2>{p.operation === 'create' ? 'Create task' : 'Update task'}</h2>
-            <dl className="approval-details">
-              <dt>Project</dt>
-              <dd>{p.projectTitle}</dd>
-              <dt>Project ID</dt>
-              <dd>{p.projectId}</dd>
-              <dt>Task ID</dt>
-              <dd>{p.taskId}</dd>
-              <dt>Review expires</dt>
-              <dd>{new Date(p.expiresAt).toLocaleString()}</dd>
-            </dl>
-            <div className="approval-table-wrap">
-              <table>
-                <caption>Exact proposed changes</caption>
-                <thead>
-                  <tr>
-                    <th scope="col">Field</th>
-                    <th scope="col">Before</th>
-                    <th scope="col">After</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {['title', 'description', 'status'].map((field) => (
-                    <tr key={field}>
-                      <th scope="row">{field[0].toUpperCase() + field.slice(1)}</th>
-                      <td data-label="Before">{p.before ? p.before[field] || '(empty)' : '(new task)'}</td>
-                      <td data-label="After">{p.after[field] || '(empty)'}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            <p role="status">
-              {record.status === 'committed'
-                ? 'Task change saved. This proposal cannot write again.'
-                : record.status === 'cancelled'
-                  ? 'Proposal cancelled. No task change was made.'
-                  : expired
-                    ? 'Proposal expired. Ask the assistant for a new proposal.'
-                    : 'Awaiting your approval.'}
-            </p>
-            {pending && !expired && (
-              <div className="approval-actions">
-                <button disabled={busy || !!problem} onClick={() => decide('approve')}>
-                  Approve exact changes
-                </button>
-                <button disabled={busy} onClick={() => decide('cancel')}>
-                  Cancel proposal
-                </button>
-              </div>
-            )}
-          </>
-        )}
-        <div className="approval-actions">
-          <button disabled={busy} onClick={() => setReload((value) => value + 1)}>
-            Check status
+      <header>
+        <strong>WorkWindow</strong>
+        {onSignOut && (
+          <button disabled={busy} onClick={onSignOut}>
+            Sign out
           </button>
-          <a href="/">Back to workspace</a>
-          {onSignOut && (
-            <button disabled={busy} onClick={onSignOut}>
-              Sign out
-            </button>
+        )}
+      </header>
+      <section className="approval-card" aria-labelledby="approval-heading">
+        <h1 id="approval-heading">{heading}</h1>
+        {p && <TaskChange proposal={p} />}
+        {problem && <p role="alert">{problem}</p>}
+        <div role="status" className={committed ? 'approval-saved' : undefined}>
+          {busy && 'Checking…'}
+          {!busy && committed && (p.operation === 'create' ? 'Task created.' : 'Task updated.')}
+          {!busy && record?.status === 'cancelled' && 'Proposal cancelled. No task change was made.'}
+          {!busy && expired && 'Proposal expired. Ask the assistant for a new proposal.'}
+          {!busy && pending && !problem && (
+            <>
+              Review by{' '}
+              <time dateTime={p.expiresAt}>
+                {new Date(p.expiresAt).toLocaleString(undefined, {
+                  month: 'short',
+                  day: 'numeric',
+                  hour: 'numeric',
+                  minute: '2-digit',
+                  second: '2-digit',
+                  timeZoneName: 'short',
+                })}
+              </time>
+            </>
           )}
         </div>
+        {pending && (
+          <div className="approval-actions">
+            <button disabled={busy || !!problem} onClick={() => decide('approve')}>
+              Approve exact changes
+            </button>
+            <button disabled={busy} onClick={() => decide('cancel')}>
+              Cancel proposal
+            </button>
+          </div>
+        )}
       </section>
+      <footer>
+        <a href="/">Back to workspace</a>
+        <button disabled={busy} onClick={() => setReload((value) => value + 1)}>
+          Check status
+        </button>
+      </footer>
     </main>
   )
 }
