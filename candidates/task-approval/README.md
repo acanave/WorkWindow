@@ -6,6 +6,12 @@ The owner verified task creation through Telegram and the hosted review screen. 
 
 See [integration setup](../../INTEGRATIONS.md) for the optional grant settings, generic sources and existing installations.
 
+## Reviewing a task on a phone
+
+Open the proposal link and sign in with the owner account if asked. Opening the link only reads the proposal. For a new task, check the project, Backlog status, title and description. For an edit, compare **Before** and **After** for each changed field. “Empty (cleared)” marks a description removal. **Task details** shows both IDs and any unchanged description.
+
+Choose **Approve exact changes** to apply the stored proposal or **Cancel proposal** to leave the task unchanged. If the result is uncertain, choose **Check status** on the same proposal. The screen verifies the committed receipt against the proposal ID, task ID, digest and next workspace revision. Reloading a completed review cannot apply it again. If the workspace changed, cancel the stale proposal and request a new one. An expired proposal needs a fresh request.
+
 ## Optional inbox capture
 
 [Quick Capture](INBOX.md) is live for the authorized owner in the hosted deployment. A new private Telegram message beginning with `Save:` saves one sticky for review. This path has its own grant and accepts no task edits or bookings. A new sticky changes the workspace revision, so an outstanding proposal may need fresh review. Self-hosted builds require separate setup.
