@@ -1,0 +1,85 @@
+name: Workspace database tests
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'docs/personal-access.sql'
+      - 'docs/redesigned-workspaces.sql'
+      - '.github/workflows/workspace-db.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'docs/personal-access.sql'
+      - 'docs/redesigned-workspaces.sql'
+      - '.github/workflows/workspace-db.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  workspace:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    services:
+      postgres:
+        image: postgres:17.6
+        env:
+          POSTGRES_PASSWORD: synthetic-ci-password
+          POSTGRES_DB: fake_workwindow
+        ports: ['127.0.0.1:5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      PGHOST: 127.0.0.1
+      PGUSER: postgres
+      PGPASSWORD: synthetic-ci-password
+      PGDATABASE: fake_workwindow
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Check workspace ownership and revisions in disposable PostgreSQL
+        run: |
+          psql -X -v ON_ERROR_STOP=1 <<'SQL'
+          create role anon nologin;
+          create role authenticated nologin;
+          create schema auth;
+          create table auth.users (id uuid primary key, email text not null);
+          create function auth.uid() returns uuid language sql stable as $$
+            select current_setting('test.uid')::uuid;
+          $$;
+          grant usage on schema auth to authenticated;
+          \i docs/personal-access.sql
+          \i docs/redesigned-workspaces.sql
+          insert into auth.users values
+            ('11111111-1111-4111-8111-111111111111','owner@example.invalid'),
+            ('22222222-2222-4222-8222-222222222222','other@example.invalid');
+          insert into public.allowed_auth_emails select email from auth.users;
+          set role authenticated;
+          set test.uid = '11111111-1111-4111-8111-111111111111';
+          insert into public.redesigned_workspaces (user_id, state, revision)
+            values (auth.uid(), '{"format":"workwindow-redesigned"}', 1);
+          update public.redesigned_workspaces set revision = 2;
+          do $$ begin
+            if (select count(*) from public.redesigned_workspaces where revision = 2) <> 1 then
+              raise exception 'Owner update failed';
+            end if;
+            begin
+              update public.redesigned_workspaces set revision = 4;
+              raise exception 'Skipped revision accepted';
+            exception when raise_exception then
+              if sqlerrm <> 'Workspace revision must advance by one' then raise; end if;
+            end;
+          end $$;
+          set test.uid = '22222222-2222-4222-8222-222222222222';
+          do $$ begin
+            if exists (select from public.redesigned_workspaces) then
+              raise exception 'Workspace visible to another account';
+            end if;
+            update public.redesigned_workspaces set revision = 3;
+            if found then raise exception 'Another account changed the workspace'; end if;
+          end $$;
+          SQL

@@ -100,7 +100,13 @@ WorkWindow is designed for personal planning on desktop. Narrow screens support 
 
 I capture the request in Telegram, reserve an hour in WorkWindow on Wednesday and send the schedule on Friday. See how I connected a private OpenClaw assistant on AWS to help me plan the work. The standard app runs independently.
 
-**[Explore the case study ↗](https://acanave.github.io/WorkWindow/)** · [View the source](showcase/) · [Build your own integration](INTEGRATIONS.md)
+**[Explore the case study ↗](https://acanave.github.io/WorkWindow/)** · [View the source](showcase/)
+
+### What belongs in this repository
+
+WorkWindow is a standalone planner. You can run it locally or use its optional cloud sync without OpenClaw, Telegram or an AWS account. The [showcase](showcase/) illustrates one personal setup using fictional data.
+
+The private OpenClaw repository owns the assistant implementation, including the Telegram adapter, task review screen, integration SQL, permissions, tests and deployment files. Keep public examples in the showcase and product changes in the planner. See the [repository boundary](ARCHITECTURE.md#repository-boundary).
 
 ## Contributing
 
