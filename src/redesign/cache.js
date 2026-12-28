@@ -6,8 +6,7 @@ export function captureChanged(a, b) {
 // Remember which version this tab actually read. A navigation or late save callback
 // must never mark a different tab's pending workspace as clean.
 export function deviceCache(id) {
-  const prefix = import.meta.env.MODE === 'capture-demo' ? 'workwindow:capture-demo:' : 'workwindow:redesigned:'
-  const key = prefix + (id || 'local')
+  const key = 'workwindow:redesigned:' + (id || 'local')
   let last
   function read() {
     last = localStorage.getItem(key)

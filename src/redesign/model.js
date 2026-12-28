@@ -80,7 +80,7 @@ export function exportWorkspace(state, filename = 'workwindow-backup.json') {
   setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
-// Navigation belongs to this device and must not invalidate task approvals.
+// Navigation belongs to this device and does not advance the cloud revision.
 const viewKeys = [
   'page',
   'selected',

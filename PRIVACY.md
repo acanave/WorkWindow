@@ -12,17 +12,7 @@ The hosted application uses cloud sync. Browser storage is not a substitute for 
 
 Workspace content includes sticky notes, task/project titles and notes, reminders, dates, effort estimates, dated time logs, calendar bookings, blockers, and workflow state. View preferences and unfinished Quick Capture drafts stay on the device and can be included in exported backups. Migrated workspaces retain original legacy records. Supabase handles the sign-in email and authentication session; hosting and authentication providers may retain operational logs under their own policies.
 
-Optional integrations can send a note and a repeat-delivery key to the connected workspace. The operator configures the source label. Check the sending service’s retention policy before connecting it.
-
-When you send `Save:` in the authorized private Telegram chat, Telegram handles the message and the bot passes the note text and an opaque request key to WorkWindow. Quick Capture uses no language model. The sticky becomes part of the cloud workspace and can appear in the device cache and exported backups.
-
-A separate receipt records the owner, project, request key, a hash of the text, note ID, and capture time. WorkWindow keeps these receipts to recognize retries. They have no automatic expiry and are excluded from workspace exports. Dismissing a sticky leaves the receipt and the original Telegram conversation in place.
-
-If you use the optional Telegram planner, the configured assistant receives a summary of the authorized project. It can include task titles, short descriptions, deadlines, blockers, dependency information, and booked time ranges. Recommendations and draft schedules appear in the Telegram conversation. Drafting a schedule does not create calendar entries in WorkWindow.
-
-On deployments with assistant approvals enabled, a task request sent in Telegram passes through the configured assistant. WorkWindow stores the proposed change, including the project and task identifiers, the title and description under review, and the before-and-after values. Approving it also stores a receipt used to recognize retries. The ten-minute review window limits when you can approve. Proposal and receipt records can remain after that window. Workspace JSON exports cover workspace content and omit this separate approval history.
-
-The review link contains a proposal identifier. Opening it requires the owner’s signed-in WorkWindow account to see the proposal. Local-only use does not send tasks to Telegram.
+The standalone planner sends no requests to a messaging service or assistant. Existing notes may retain a source label in the workspace and in backups. The [case study and its separate privacy disclosures](showcase/README.md#privacy-in-the-featured-deployment) uses fictional data and provides no access to the private deployment.
 
 No analytics SDK or advertising tracker is included by the application. That does not imply hosting providers collect no operational data.
 
